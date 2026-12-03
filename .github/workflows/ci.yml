@@ -1,0 +1,57 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+jobs:
+  secrets:
+    # The apps' .env files are bundled INTO the APK: none may hold a secret (the server keeps all secrets).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No secrets in app configuration
+        run: |
+          bad=$(grep -nEi '^[A-Z0-9_]*(SECRET|PRIVATE|PASSWORD|AUTH_TOKEN|SERVICE_ACCOUNT)[A-Z0-9_]*[[:space:]]*=[[:space:]]*[^[:space:]#]' customer/.env* admin/.env* agent/.env* 2>/dev/null || true)
+          if [ -n "$bad" ]; then echo "Secret-looking values in app env files:"; echo "$bad" | cut -d= -f1; exit 1; fi
+  server:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: server } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: server/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+        env: { PUPPETEER_SKIP_DOWNLOAD: 'true' }
+      - run: npm test
+      - run: npm install -g firebase-tools
+      - run: npm run test:emu:iso
+  functions:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: functions } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm test
+  flutter:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: { app: [customer, agent, admin] }
+    defaults: { run: { working-directory: '${{ matrix.app }}' } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: '[ -f .env ] || cp .env.example .env'
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+  image:
+    needs: [server]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t speedmoney-api:${{ github.sha }} --build-arg GIT_COMMIT=${{ github.sha }} server

@@ -1,0 +1,33 @@
+<p>This records the loan agreement electronically signed by the borrower with a one-time password, on the terms of the
+Key Facts Statement shown below.</p>
+<h2>Parties</h2>
+<table class="kv">
+  <tr><td>Borrower</td><td>{{borrower}}</td></tr>
+  <tr><td>Lender</td><td>SpeedMoney Plus</td></tr>
+  <tr><td>Product</td><td>{{product}}</td></tr>
+  <tr><td>Signed electronically on</td><td>{{signedAt}}</td></tr>
+</table>
+<h2>Key facts</h2>
+<table class="kv">
+  <tr><td>Loan amount</td><td>{{principal}}</td></tr>
+  <tr><td>Tenure</td><td>{{tenure}}</td></tr>
+  <tr><td>Interest (flat rate for the full term)</td><td>{{rate}} · {{interest}}</td></tr>
+  <tr><td>Total repayable</td><td>{{totalPayable}}</td></tr>
+  <tr><td>Charges deducted from the payout</td><td>{{charges}}</td></tr>
+  <tr><td>Amount paid to your bank account</td><td>{{netDisbursal}}</td></tr>
+  <tr><td>Annual percentage rate (APR)</td><td>{{apr}}</td></tr>
+  <tr><td>First instalment</td><td>{{firstDueRule}}</td></tr>
+</table>
+{{{chargesTable}}}
+<h2>Repayment instalments</h2>
+<table>
+  <tr><th>#</th><th class="num">Amount</th></tr>
+  {{{instalmentRows}}}
+</table>
+<h2>Nominee, referrer and bank account</h2>
+<table class="kv">
+  <tr><td>Nominee</td><td>{{nominee}}</td></tr>
+  <tr><td>Referrer</td><td>{{referral}}</td></tr>
+  <tr><td>Bank account for the payout</td><td>{{bank}}</td></tr>
+</table>
+<p class="note">Agreement fingerprint signed by the borrower (KFS SHA-256): {{kfsHash}}</p>

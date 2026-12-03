@@ -1,0 +1,23 @@
+{
+  "name": "speedmoney-customer-e2e",
+  "version": "1.0.0",
+  "description": "Playwright end-to-end tests for the customer app (Chrome, Firebase emulators)",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "build:app": "cd .. && flutter build web --no-web-resources-cdn --dart-define=USE_FIREBASE_EMULATOR=true --dart-define=ENABLE_SEMANTICS=true --dart-define=BACKEND_URL=http://127.0.0.1:8861",
+    "test": "playwright test",
+    "e2e": "npm run build:app && playwright test",
+    "report": "playwright show-report"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "http-server": "^14.1.1"
+  },
+  "private": true
+}

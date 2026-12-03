@@ -1,0 +1,32 @@
+# ── Secrets and machine-local files: NEVER commit ─────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+!.env.razorpay-test.example
+**/serviceAccount*.json
+**/*service-account*.json
+*.jks
+*.keystore
+key.properties
+local.properties
+*.pem
+*.p12
+
+# ── Dependencies, build output, tool state ────────────────────────────────────────────────────
+node_modules/
+build/
+.dart_tool/
+.gradle/
+.idea/
+*.iml
+.flutter-plugins*
+.packages
+*.log
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+.firebase/
+
+# ── Local assistant / editor state ────────────────────────────────────────────────────────────
+.claude/
+.vscode/

@@ -1,0 +1,33 @@
+{
+  "_source": "Business interest tables (rupees). rate = TOTAL flat % on principal for the whole tenure. emi = total / months rounded to the paisa (as displayed in the table).",
+  "sixMonth": {
+    "tenureMonths": 6, "flatRateBps": 3000,
+    "rows": [
+      { "principal": 10000,   "interest": 3000,   "total": 13000,   "emi": 2166.67 },
+      { "principal": 15000,   "interest": 4500,   "total": 19500,   "emi": 3250 },
+      { "principal": 20000,   "interest": 6000,   "total": 26000,   "emi": 4333.33 },
+      { "principal": 30000,   "interest": 9000,   "total": 39000,   "emi": 6500 },
+      { "principal": 40000,   "interest": 12000,  "total": 52000,   "emi": 8666.67 },
+      { "principal": 50000,   "interest": 15000,  "total": 65000,   "emi": 10833.33 },
+      { "principal": 100000,  "interest": 30000,  "total": 130000,  "emi": 21666.67 },
+      { "principal": 200000,  "interest": 60000,  "total": 260000,  "emi": 43333.33 },
+      { "principal": 500000,  "interest": 150000, "total": 650000,  "emi": 108333.33 },
+      { "principal": 1000000, "interest": 300000, "total": 1300000, "emi": 216666.67 }
+    ]
+  },
+  "twelveMonth": {
+    "tenureMonths": 12, "flatRateBps": 3600,
+    "rows": [
+      { "principal": 10000,   "interest": 3600,   "total": 13600,   "emi": 1133.33 },
+      { "principal": 15000,   "interest": 5400,   "total": 20400,   "emi": 1700 },
+      { "principal": 20000,   "interest": 7200,   "total": 27200,   "emi": 2266.67 },
+      { "principal": 30000,   "interest": 10800,  "total": 40800,   "emi": 3400 },
+      { "principal": 40000,   "interest": 14400,  "total": 54400,   "emi": 4533.33 },
+      { "principal": 50000,   "interest": 18000,  "total": 68000,   "emi": 5666.67 },
+      { "principal": 100000,  "interest": 36000,  "total": 136000,  "emi": 11333.33 },
+      { "principal": 200000,  "interest": 72000,  "total": 272000,  "emi": 22666.67 },
+      { "principal": 500000,  "interest": 180000, "total": 680000,  "emi": 56666.67 },
+      { "principal": 1000000, "interest": 360000, "total": 1360000, "emi": 113333.33 }
+    ]
+  }
+}

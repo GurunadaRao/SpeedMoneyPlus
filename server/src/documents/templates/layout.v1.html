@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{title}} {{serial}}</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1f2933; font-size: 11.5px; line-height: 1.5; margin: 0; }
+  .watermark { position: fixed; top: 38%; left: -10%; width: 120%; transform: rotate(-30deg); text-align: center;
+    font-size: 22px; font-weight: 700; letter-spacing: 2px; color: rgba(15, 118, 110, 0.08); z-index: 0; white-space: nowrap; }
+  .watermark span { display: block; margin: 70px 0; }
+  main { position: relative; z-index: 1; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f766e; padding-bottom: 10px; margin-bottom: 14px; }
+  .brand { font-size: 22px; font-weight: 800; color: #0f766e; letter-spacing: -0.5px; }
+  .brand small { display: block; font-size: 10px; font-weight: 500; color: #52606d; letter-spacing: 0; }
+  .meta { text-align: right; font-size: 10.5px; color: #52606d; }
+  .meta b { color: #1f2933; }
+  h1 { font-size: 17px; margin: 0 0 12px; color: #102a43; }
+  h2 { font-size: 12.5px; margin: 16px 0 6px; color: #0f766e; text-transform: uppercase; letter-spacing: 0.6px; }
+  table { width: 100%; border-collapse: collapse; margin: 4px 0 8px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #e4e7eb; vertical-align: top; }
+  th { background: #f0f4f8; font-weight: 600; font-size: 10.5px; color: #334e68; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .kv td:first-child { width: 42%; color: #52606d; }
+  .total td { font-weight: 700; border-top: 2px solid #bcccdc; }
+  .note { font-size: 10px; color: #52606d; margin-top: 10px; }
+  .verify { display: flex; gap: 14px; align-items: center; margin-top: 18px; padding: 10px; border: 1px solid #d9e2ec; border-radius: 6px; page-break-inside: avoid; }
+  .verify svg { width: 96px; height: 96px; flex: none; }
+  .verify .txt { font-size: 10px; color: #334e68; word-break: break-all; }
+  .stamp { display: inline-block; padding: 3px 10px; border: 2px solid #0f766e; color: #0f766e; font-weight: 700; border-radius: 4px; letter-spacing: 1px; }
+</style>
+</head>
+<body>
+<div class="watermark" aria-hidden="true"><span>{{watermark}}</span><span>{{watermark}}</span><span>{{watermark}}</span></div>
+<main>
+  <div class="head">
+    <div class="brand">SpeedMoney Plus<small>Digital lending</small></div>
+    <div class="meta"><b>{{title}}</b><br>No. {{serial}}<br>Loan {{loanId}}<br>{{generatedAt}}</div>
+  </div>
+  <h1>{{title}}</h1>
+  {{{body}}}
+  <div class="verify">
+    {{{qrSvg}}}
+    <div class="txt">
+      <b>Check this document is genuine</b><br>
+      Scan the code or open {{verifyUrl}}<br>
+      Content fingerprint (SHA-256): {{contentHash}}
+    </div>
+  </div>
+  <p class="note">This document was generated electronically by SpeedMoney Plus and is valid without a physical signature. Keep it for your records.
+  If the verification page does not show this document as valid, do not rely on it and contact SpeedMoney Plus support.</p>
+</main>
+</body>
+</html>

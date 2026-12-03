@@ -1,0 +1,42 @@
+{
+  "name": "speedmoney-server",
+  "version": "1.0.0",
+  "description": "SpeedMoney backend (Express + Firebase)",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "worker": "node --env-file-if-exists=.env src/documents/worker.js",
+    "dev": "node --watch --env-file-if-exists=.env src/server.js",
+    "test": "node --test --require ./test/setup-env.js",
+    "test:emu": "firebase emulators:exec --only firestore,auth --project demo-speedmoney \"node --test --require ./test/setup-env.js --test-concurrency=6\"",
+    "admin:create": "node --env-file-if-exists=.env scripts/create-admin.js",
+    "pii:rotate": "node --env-file-if-exists=.env scripts/rotate-pii.js",
+    "test:emu:iso": "firebase emulators:exec --config firebase.test.json --only firestore,auth --project demo-speedmoney \"node --test --require ./test/setup-env.js --test-concurrency=6\"",
+    "msg91:live": "node --env-file=.env scripts/msg91-live.js",
+    "dev:razorpay": "node --env-file-if-exists=.env --env-file=.env.razorpay-test src/server.js",
+    "tunnel": "cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8860",
+    "emulators": "node scripts/emulators.js",
+    "seed:products": "node --env-file-if-exists=.env scripts/seed-products.js",
+    "razorpay:check": "node --env-file-if-exists=.env --env-file=.env.razorpay-test scripts/razorpay-live-check.js"
+  },
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "cloudinary": "^2.11.0",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "firebase-admin": "^14.5.1",
+    "helmet": "^8.3.0",
+    "puppeteer": "^26.0.0",
+    "qrcode": "^1.5.4",
+    "zod": "^4.6.7"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "speedmoney-functions",
+  "private": true,
+  "description": "SpeedMoney Cloud Functions: push delivery for in-app notifications (Phase 3 M9)",
+  "main": "index.js",
+  "type": "commonjs",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "test": "node --test",
+    "test:emu": "firebase emulators:exec --config ../server/firebase.test.json --only firestore --project demo-speedmoney \"node --test\""
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.1",
+    "firebase-functions": "^7.4.0"
+  }
+}

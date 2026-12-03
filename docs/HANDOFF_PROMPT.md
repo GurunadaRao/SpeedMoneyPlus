@@ -1,0 +1,60 @@
+# Handoff prompt for a new session (paste everything below the line)
+
+---
+
+You are continuing work on **SpeedMoney Plus**, an Indian digital-lending platform, in `c:\Users\gurun\Documents\PROJECTS\active\speedmoney` (Windows, PowerShell + Git Bash, not a git repo). Read `AGENTS.md` first and follow it (Flutter + Riverpod + go_router, `package:material_ui/material_ui.dart`, SOLID, DI through providers, money via the app formatter, log every completed task in `work/WORK_LOG.md`, `flutter analyze` must say "No issues found!" and `flutter test` must pass before calling anything done). Also read `docs/security-audit.md`, `docs/production-readiness-plan.md`, `docs/reports/emi-lifecycle.md`.
+
+## Product and repo
+| Path | What |
+|---|---|
+| `server/` | Node 24 / Express 5 / Zod / Firebase Admin. Emulator-first. `npm run test:emu:iso` = full suite on isolated emulator ports (8181/9152). |
+| `functions/` | Cloud Function that sends one PII-free FCM push per inbox notification (`src/push.js`). |
+| `customer/` `agent/` `admin/` | Flutter apps (Android launch; web builds exist and work for testing). |
+| `docs/` | plans, reports, audit. `work/WORK_LOG.md` = work log (append a table row per task). |
+
+Flow already built end to end and tested: customer register/login (MSG91 OTP) → onboarding (age 21–80) → apply (one open application, popup) → KYC (crop, ML Kit selfie, locked 3:1 signature, Cloudinary private storage under `speedmoney/kyc/{aadhaar,pan,selfies,signatures,assets}/<uid>_<loanId>_<kind>_<utc>_<rand>`) → admin review/approve/return → bank → EMI start choice (this/next month on office EMI day(s)) → e-sign (OTP) → PDFs (agreement/receipt/payout/closure, brand "SpeedMoney Plus") → payout (two admins) → schedule → EMI collection (customer Razorpay checkout; agent full/partial × cash/online/both, partial carries the rest to the next EMI) → receipts → closure → customer can re-apply. FCM push added to all 3 apps (not yet tried on a device). Admin: agent dropdown on assign, EMI dates config, banners, customers, agents, KYC/e-sign panels.
+
+## How to run locally (everything on emulators; Cloudinary is real)
+1. Emulators + push function: `cd server && npm run emulators` (Firestore 8180, Auth 9199, Functions 5001). Data resets whenever they restart.
+2. Seed after a reset: `npm run seed:products` (4 products); admin = `admin@sm.in` / `Admin@12345678` (emulator-only; recreate via `admin.repository.create` + `passwordHasher.hash`, role `super_admin`; setPassword via `repo.findByEmail(...).admin.adminId`). Agent accounts: admin app → Agents → New agent (password ≥12 chars, upper+lower+digit, not containing name/email part, e.g. `Blue-Mango-Train-42`).
+3. Server in Razorpay test mode: `FIRESTORE_EMULATOR_HOST=127.0.0.1:8180 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9199 DEV_RELAX_LIMITS=true DEV_PUBLIC_URL=http://127.0.0.1:8860 FILE_STORE=cloudinary DOC_STORE=cloudinary npm run dev:razorpay` (loads `.env` then `.env.razorpay-test`; the test key/secret/webhook secret live ONLY in the git-ignored `server/.env.razorpay-test` — never print or commit them; the server refuses non-`rzp_test_` keys outside production). Real MSG91 OTP is used unless `ALLOW_DEV_OTP_BYPASS=true` (code 123456, emulator only).
+4. Apps on Chrome (no phone is connected): `flutter run -d chrome --web-port 5101 --dart-define=USE_FIREBASE_EMULATOR=true --dart-define=BACKEND_URL=http://127.0.0.1:8860` (customer; agent/admin use default `http://127.0.0.1:8860`, ports 5102/5103). For browser automation add `--dart-define=ENABLE_SEMANTICS=true` (customer has it) and use `-d web-server`. CORS allows any localhost/127.0.0.1 origin outside production. Phone (when available): `adb reverse tcp:8860/9199/8180`, device id was `10BEAK0UKN002JU`.
+5. Razorpay live-API check against test mode: `cd server && npm run razorpay:check` (16 checks pass). QR Codes are NOT enabled on the Razorpay test account → agent online uses checkout on the agent's phone and "Check payment" (`GET /api/agent/collections/:id`) asks Razorpay directly (`payments.syncOrder`), no webhook/tunnel needed. Cloudflare quick tunnel is blocked on this network (webhook needs a public URL; ngrok has no token).
+
+## Last known state (verify, don't trust)
+- Server `npm run test:emu:iso`: 563 pass / 0 fail / 1 skipped before the last batch of security fixes. After them: the test scripts now preload `test/setup-env.js` (sets `NODE_ENV=test`, because an unset NODE_ENV now means production — audit M-1). **First job: rerun `npm test` and `npm run test:emu:iso`.** `test/fileLinks.test.js` "Cloudinary store…" test passes alone but failed once in the full parallel unit run with `fetch failed ECONNRESET` — it uses the global `fetch` against a local express server while replacing `global.fetch`; make it deterministic (don't swap `global.fetch` for the local calls, or inject the fetch used by `CloudinaryFileStore.read`).
+- Flutter: customer 98, agent 71, admin 176 tests (+ a second admin restyle pass by a subagent was still running — check `admin/` analyze/test and its report state; if unfinished, finish the customer-style restyle: theme, cards, buttons, tap targets ≥44dp, consistent empty/loading/error states, overflow sweeps at 360×740, 400×800, 800×1200 with text scale 1.3 in `test/support/viewport.dart`).
+- Security fixes already applied this session: support role gets masked applicant data (`adminLoans.get(..., {fullApplicant})`), agreement draft rewrite is transactional, metrics token timing-safe, upload relay rate-limited, NODE_ENV fail-closed, staff-password rules mirrored in admin forms, build guard that fails RELEASE builds when an app `.env` holds a secret.
+
+## Notary documents (new, done)
+Admin-only store of notary papers under a customer. Server: `server/src/notary/notary.service.js`, routes in `server/src/admin/ops.routes.js` (`/customers/:uid/notary[/sign]`, `/notary/:docId/url|remove`), permission `notary.manage` (admin + super_admin only), Cloudinary `speedmoney/notary/…`, collection `notary_documents`, index added. Admin app: `admin/lib/features/notary/**`, section on the customer dossier. Tests: `server/test/integration/notary.test.js` (6), `admin/test/notary_test.dart` (19; admin total 200). Not done: in-app image preview (opens externally), erasure of notary docs when a customer is erased (decide policy).
+
+## Admin restyle: status and what is left
+A subagent restyled the admin app to the customer look (shared kit in `admin/lib/core/ui/*`: `AppCard` 20dp border-only, `AppBadge`, `AppButton` ≥44dp + `dangerOutlined`, `AppPanel`, `AppStatTile`, `AppErrorState`/`AppEmptyState` with Retry). It stopped cleanly: analyze clean, 181 tests (incl. overflow sweeps and `test/ui_kit_test.dart`). It was NOT looked at visually — check it in Chrome. Left to do:
+- [ ] Remaining `AppFont.style(...)` text calls in `admin/lib/features/**` → `Theme.textTheme`.
+- [ ] Themed `Card`/`ListTile` screens (risk, security, config, accounting, agent performance, audit, adjustments, data requests, grievances) → `AppCard`/`AppButton`.
+- [ ] Finance and loan `AlertDialog` forms onto the kit.
+- [ ] Shell / drawer / sidebar (only literal colours were swapped).
+- [ ] `work/WORK_LOG.md` rows for the admin restyle, agent restyle, agent Razorpay checkout, customer Razorpay checkout, security fixes.
+
+## Open work, in order
+1. **Green everything:** server suites, 3 apps `flutter analyze` + `flutter test`; fix the flaky Cloudinary test above.
+2. **End-to-end testing on Chrome** (user's instruction: "run the applications directly on chrome and do the full testing end to end"): customer register/login → apply → KYC upload → admin approve/bank verify/e-sign → payout (two different admins) → first EMI via Razorpay **test** checkout (UPI `success@razorpay`, test cards) → receipt PDF → agent assignment → agent collection (full/partial × cash/online/both) → loan closure → re-apply. Razorpay on web: `razorpay_flutter` has no web support — evaluate `razorpay_web` (same API + checkout.js in `web/index.html`) for customer and agent so checkout works in Chrome; keep Android working. Plugins without web support (image_cropper, camera, ML Kit, local_auth, firebase_messaging web) must degrade gracefully on web (no crash at startup). Fix every bug found; add tests for each.
+3. **Security audit (`docs/security-audit.md`) remaining items**, minus the user's explicit exclusions below: H-1 (secrets in app `.env` — the USER must delete `CLOUDINARY_*`/`MSG91_WIDGET_TOKEN` from `customer|agent|admin/.env` and rotate the Cloudinary secret; my attempt was blocked; extend the Gradle guard + CI regex to cover `TOKEN`/`KEY` secrets and all build types once removed), H-2 (release signing key + `minifyEnabled`/obfuscation — needs a keystore from the user), H-3 (maker-checker: `PAYOUT_SEPARATION` default false; second approver for manual payment record/reversal/foreclosure/refund/erase/loan delete — product decision, ask), M-2 (OTP abuse/enumeration), M-4 (admin/agent password change), M-6 (rate limits are per-instance), M-7 (mobile hardening: FLAG_SECURE, `allowBackup=false`, `networkSecurityConfig`, root detection via freeRASP, certificate pinning), L-1…L-9 hardening list.
+4. **Workstreams from `docs/production-readiness-plan.md`:** 4 mobile hardening, 5 Cloud Run + one Cloud Scheduler job + real `VERIFY_BASE_URL`/`PUBLIC_URL`, 6 Crashlytics/logging/uptime, 7 CI scans (Dependabot, OSV, Semgrep, ZAP, MobSF), 8 polish (remaining "SpeedMoney" → "SpeedMoney Plus" wording in app screens, statement PDF). All ₹0 / free tiers.
+5. Update `work/WORK_LOG.md` and write a short report per module in `docs/reports/`.
+
+## User's decisions (do not revisit)
+- Android only; no scheduled backups; no Play Store data-safety work; **no** mandatory staff 2FA, **no** Cloudflare in front of API, **no** agent cash-in-hand cap, **no** DPDP retention schedule/breach runbook (these are excluded even though the audit lists them).
+- Identity verification APIs (DigiLocker/PAN/penny-drop/face match/CKYC), credit bureau and NACH/UPI AutoPay are being integrated separately — leave stand-ins alone; the admin must NOT show the bureau score (already removed).
+- Messaging: only MSG91 (OTP) and FCM exist. SMS/email/WhatsApp/IVR channels without a vendor are "off" (recorded as suppressed `CHANNEL_NOT_CONFIGURED`). Everything must be ₹0 running cost (free tiers); mark anything paid as optional.
+- Build and verify everything on the emulators now; at the end the emulator data is erased and Firebase gets linked to a billing account (production switch, `docs/production-readiness-plan.md` §3). Razorpay live keys only then.
+- Company name in every document, receipt and message: **"SpeedMoney Plus"**.
+
+## Working preferences and gotchas
+- Report in plain, short sentences; say what is verified vs assumed; never claim success without running the check. Keep tool calls short — the user has interrupted long-running foreground commands several times; run long things in the background and poll.
+- A "Fact-Forcing Gate" hook blocks the first edit/create of each file and the first Bash call: reply with importers/callers, affected API, data schemas and the user's instruction in one short line, then retry the same call.
+- Dialogs must close with the dialog builder's own context (`builder: (dialogContext) => … Navigator.pop(dialogContext…)`); popping the screen's context blanks the admin console (fixed once already).
+- Test emulator ports 8181/9152 are often left held by a stale `java` process: stop only the process listening on those ports (PowerShell `Get-NetTCPConnection -LocalPort 8181,9152`), never all Java; the dev emulators use 8180/9199/5001/4000.
+- Don't read or print secret values from any `.env` / service-account file. Don't edit secret files without the user's go-ahead (a previous attempt was denied).
+- Subagents were used for large UI/feature batches (state exact file scope, forbid touching the phone/server, require analyze+tests, and verify their work yourself). Only one Flutter tool process at a time per SDK (lock contention → "Unable to determine engine version": wait and retry).

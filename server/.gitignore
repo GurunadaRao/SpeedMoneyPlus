@@ -1,0 +1,5 @@
+node_modules
+.env
+serviceAccount*.json
+
+.env.razorpay-test
