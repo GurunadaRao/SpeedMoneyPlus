@@ -24,4 +24,7 @@ const pan = z.string().trim().toUpperCase().pipe(z.string().regex(/^[A-Z]{3}[ABC
 const ifsc = z.string().trim().toUpperCase().pipe(z.string().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'invalid ifsc'));
 const bankAccount = z.string().trim().pipe(z.string().regex(/^\d{9,18}$/, 'invalid account number'));
 
-module.exports = { phone, email, otp, proofId, toMsg91Identifier, aadhaar, pan, ifsc, bankAccount };
+// A person's name as typed (letters, spaces, dot, apostrophe, hyphen): nominee, referrer.
+const personName = z.string().trim().min(3).max(60).regex(/^\p{L}[\p{L} .'-]*$/u);
+
+module.exports = { personName, phone, email, otp, proofId, toMsg91Identifier, aadhaar, pan, ifsc, bankAccount };

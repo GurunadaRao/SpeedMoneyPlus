@@ -52,6 +52,7 @@ app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); nex
 
 app.get('/api/config', async (_req, res) => res.json(await require('./ops/ops.service').publicConfig())); // maintenance + minimum versions, no sign-in needed
 app.use('/api/banners', require('./content/banners.routes')); // public: home carousel + banner pictures
+app.use('/api/terms', require('./content/terms.routes')); // public: Terms and Conditions text
 app.use('/api/auth', require('./auth/auth.routes'));
 app.use('/api/onboarding', require('./onboarding/onboarding.routes'));
 app.use('/api/devices', require('./devices/devices.routes'));

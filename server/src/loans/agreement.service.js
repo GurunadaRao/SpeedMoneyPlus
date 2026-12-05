@@ -12,8 +12,9 @@ const { otp, proofId, toMsg91Identifier } = require('../lib/validators');
 const { hashBody } = require('../lib/idempotency');
 const proofs = require('../auth/proof.service');
 const { dto } = require('../security/dto');
-const { loanRef, timeline, sha256 } = require('./common');
+const { loanRef, timeline, sha256, istDate } = require('./common');
 const documents = require('../documents/document.service');
+const { sanctionBlocks } = require('../documents/sanction');
 const { ownedLoan } = require('./application.service');
 const ops = require('../ops/ops.service');
 
@@ -52,10 +53,35 @@ const kfsView = dto({
   nominee: { name: true, relationship: true, phoneMasked: true },
   referral: { phoneMasked: true },
   bank: { holderName: true, ifsc: true, accountMasked: true },
+  sanctionedOn: true,
+  policy: {
+    lateFee: { enabled: true, graceDays: true, feePaise: true },
+    foreclosure: { enabled: true, feeBps: true, rebateBps: true, minPaidInstalments: true },
+    coolingOff: { enabled: true, days: true },
+    bounceFeePaise: true,
+  },
+  officer: { name: true, email: true, phone: true, address: true, hours: true },
 });
 
+// The charges and rights the sanction letter discloses, copied from the lending policy as it is when the KFS is built
+// (so the customer signs exactly these), plus the grievance officer staff have set (null: the company default).
+async function kfsContext() {
+  const [p, cfg] = await Promise.all([ops.lendingPolicy(), ops.publicConfig()]);
+  const o = cfg.grievanceOfficer;
+  return {
+    policy: {
+      lateFee: { enabled: p.lateFee.enabled, graceDays: p.lateFee.graceDays, feePaise: Math.min(p.lateFee.flatPaise, p.lateFee.capPaise) },
+      foreclosure: { enabled: p.prepayment.enabled, feeBps: p.prepayment.feeBps, rebateBps: p.prepayment.rebateBps, minPaidInstalments: p.prepayment.minPaidInstalments },
+      coolingOff: { enabled: p.coolingOff.enabled, days: p.coolingOff.days },
+      bounceFeePaise: p.nach.bounceFeePaise,
+    },
+    officer: o ? { name: o.name, email: o.email, phone: o.phone, address: o.address, hours: o.hours ?? null } : null,
+  };
+}
+const decidedOn = (loan) => { const d = loan.review?.decidedAt; return d ? istDate(d.toDate ? d.toDate() : new Date(d)) : null; };
+
 // Everything the customer agrees to, taken from the loan (not from the client). `generatedAt` is kept out of the hash.
-function buildKfs(loan, user) {
+function buildKfs(loan, user, ctx) {
   return {
     loanId: loan.loanId, product: { title: loan.product.title },
     borrower: { name: `${user.firstName || ''} ${user.lastName || ''}`.trim() },
@@ -68,6 +94,7 @@ function buildKfs(loan, user) {
     nominee: { name: loan.nominee.name, relationship: loan.nominee.relationship, phoneMasked: loan.nominee.phoneMasked },
     referral: loan.referral ? { phoneMasked: loan.referral.phoneMasked } : null,
     bank: loan.bank ? { holderName: loan.bank.holderName, ifsc: loan.bank.ifsc, accountMasked: loan.bank.accountMasked } : null,
+    sanctionedOn: decidedOn(loan), policy: ctx.policy, officer: ctx.officer,
   };
 }
 
@@ -83,14 +110,17 @@ async function currentKfs(uid, loanId) {
   const signed = await agreementRef(loanId).get();
   if (signed.exists && signed.data().signedAt) return { loan, user: null, signed: signed.data() }; // frozen
   assertReady(loan);
-  const user = await loadUser(uid);
-  const kfs = buildKfs(loan, user);
-  return { loan, user, kfs, kfsHash: hashBody(kfs), signed: null };
+  const [user, ctx] = await Promise.all([loadUser(uid), kfsContext()]);
+  const kfs = buildKfs(loan, user, ctx);
+  return { loan, user, ctx, kfs, kfsHash: hashBody(kfs), signed: null };
 }
+
+// The signed view: the key facts as frozen and the sanction letter exactly as printed in the PDF.
+const signedView = (a) => ({ kfs: kfsView(a.kfs), kfsHash: a.kfsHash, signed: true, signedAt: a.signedAt.toDate().toISOString(), sanction: sanctionBlocks(a.kfs, { signedAt: a.signedAt }) });
 
 async function getKfs(uid, loanId) {
   const cur = await currentKfs(uid, loanId);
-  if (cur.signed) return { kfs: kfsView(cur.signed.kfs), kfsHash: cur.signed.kfsHash, signed: true, signedAt: cur.signed.signedAt.toDate().toISOString() };
+  if (cur.signed) return signedView(cur.signed);
   // The draft is rewritten in a transaction that refuses to touch an agreement signed in the meantime (a plain set()
   // here could overwrite a signature committed between the read above and this write).
   const nowSigned = await db().runTransaction(async (tx) => {
@@ -99,11 +129,11 @@ async function getKfs(uid, loanId) {
     tx.set(agreementRef(loanId), { loanId, uid, kfs: cur.kfs, kfsHash: cur.kfsHash, generatedAt: new Date(), signedAt: null, consent: null, otpProofHash: null });
     return null;
   });
-  if (nowSigned) return { kfs: kfsView(nowSigned.kfs), kfsHash: nowSigned.kfsHash, signed: true, signedAt: nowSigned.signedAt.toDate().toISOString() };
+  if (nowSigned) return signedView(nowSigned);
   // Before signing the customer picks when EMIs start; these are the office's EMI days for this loan's frequency.
   const frequency = cur.loan.terms.frequency;
   const emiChoice = { frequency, days: cur.loan.emiPlan?.days ?? planDays(await ops.lendingPolicy(), frequency), selected: cur.loan.emiPlan?.start ?? null };
-  return { kfs: kfsView(cur.kfs), kfsHash: cur.kfsHash, signed: false, emiChoice };
+  return { kfs: kfsView(cur.kfs), kfsHash: cur.kfsHash, signed: false, emiChoice, sanction: sanctionBlocks(cur.kfs) };
 }
 
 // "Start my EMIs this month / next month" — chosen before signing, together with the office's EMI day(s) as they are
@@ -151,17 +181,17 @@ async function verifyEsign(uid, loanId, raw, ctx = {}) {
     if (!loanSnap.exists || loan.uid !== uid) throw new AppError(404, 'NOT_FOUND');
     assertReady(loan);
     if (agSnap.exists && agSnap.data().signedAt) throw new AppError(409, 'ALREADY_SIGNED');
-    if (!agSnap.exists || agSnap.data().kfsHash !== b.kfsHash || hashBody(buildKfs(loan, cur.user)) !== b.kfsHash) throw new AppError(409, 'KFS_CHANGED');
+    if (!agSnap.exists || agSnap.data().kfsHash !== b.kfsHash || hashBody(buildKfs(loan, cur.user, cur.ctx)) !== b.kfsHash) throw new AppError(409, 'KFS_CHANGED');
     proofs.assertUsable(proofSnap, { type: TYPE, uid }); // verified, unexpired, not yet used
     const now = new Date();
     proofs.markConsumed(tx, b.proofId);
     tx.update(agreementRef(loanId), { signedAt: now, consent: { ip: ctx.ip || null, userAgent: String(ctx.userAgent || '').slice(0, 200) || null, at: now }, otpProofHash: sha256(b.proofId) });
-    const { patch: docPatch } = documents.enqueue(tx, loan, [{ type: 'agreement' }], now); // the signed agreement as a PDF
+    const { patch: docPatch } = documents.enqueue(tx, loan, [{ type: 'sanction_letter' }], now); // the signed KFS + sanction letter as a PDF
     bump(tx, loanRef(loanId), loan, { 'checklist.agreementSigned': true, ...docPatch }, { now });
-    timeline(tx, loanId, 'agreement_signed', 'Loan agreement signed', now);
+    timeline(tx, loanId, 'agreement_signed', 'Sanction letter signed', now);
     audit(tx, { type: 'esign_completed', uid, meta: { loanId, kfsHash: b.kfsHash } });
-    notifyAdmins(tx, { type: 'esign_completed', requestId: loanId, title: 'Agreement signed', body: 'A loan is ready for disbursement.' });
-    notifyCustomer(tx, uid, { type: 'esign_completed', requestId: loanId, title: 'Agreement signed', body: 'Your loan agreement is signed. We will send the money to your bank account next.' });
+    notifyAdmins(tx, { type: 'esign_completed', requestId: loanId, title: 'Sanction letter signed', body: 'A loan is ready for disbursement.' });
+    notifyCustomer(tx, uid, { type: 'esign_completed', requestId: loanId, title: 'Sanction letter signed', body: 'Your sanction letter is signed. We will send the money to your bank account next.' });
     return { signed: true, signedAt: now.toISOString() };
   });
 }

@@ -20,7 +20,8 @@ import '../loan_providers.dart';
 import '../widgets/loan_ui.dart';
 import '../widgets/open_application_dialog.dart';
 
-/// Apply in three short steps: choose the loan (with a live quote from the server), tell us about yourself, review.
+/// Apply in four short steps: choose the loan (with a live quote from the server), tell us about yourself, the
+/// referrer (name + OTP-verified mobile, required), review.
 class ApplyScreen extends ConsumerWidget {
   const ApplyScreen({super.key, required this.productId});
   final String productId;
@@ -62,11 +63,7 @@ class _AlreadyOpen extends StatelessWidget {
         icon: LucideIcons.fileClock,
         title: copy.title,
         message: copy.message,
-        action: Column(mainAxisSize: MainAxisSize.min, children: [
-          PrimaryPillButton(label: copy.goLabel, onPressed: () => context.go(AppRoutes.loan(loan.loanId))),
-          const SizedBox(height: 8),
-          TextButton(onPressed: () => context.go(AppRoutes.products), child: const Text('Keep exploring')),
-        ]),
+        action: PrimaryPillButton(label: copy.goLabel, onPressed: () => context.go(AppRoutes.loan(loan.loanId))),
       ),
     ]);
   }
@@ -81,10 +78,11 @@ class _ApplyFlow extends ConsumerStatefulWidget {
 }
 
 class _ApplyFlowState extends ConsumerState<_ApplyFlow> {
-  static const _titles = ['How much do you need?', 'About you', 'Review and submit'];
+  static const _titles = ['How much do you need?', 'About you', 'Who referred you?', 'Review and submit'];
   static const _subtitles = [
     'Pick an amount and a tenure. You’ll see exactly what you receive and repay.',
     'A few details for your application.',
+    'Enter the name and mobile number of the person who referred you. We’ll send them a code to confirm.',
     'Check everything before you submit.',
   ];
 
@@ -108,12 +106,16 @@ class _ApplyFlowState extends ConsumerState<_ApplyFlow> {
   final _nomineeName = TextEditingController();
   final _nomineePhone = TextEditingController();
   String? _relationship;
+  Map<String, String> _errors = const {};
+
+  // Step 3: referral (required)
+  final _referralName = TextEditingController();
   final _referralPhone = TextEditingController();
   String? _referralId; // set once the referrer's number is verified
   String? _verifiedReferralPhone;
-  Map<String, String> _errors = const {};
+  String? _verifiedReferralName;
 
-  // Step 3: submit
+  // Step 4: submit
   bool _consent = false;
   bool _submitting = false;
   String? _idempotencyKey; // one per review screen, reused on retry
@@ -127,7 +129,7 @@ class _ApplyFlowState extends ConsumerState<_ApplyFlow> {
   @override
   void dispose() {
     _debounce?.cancel();
-    for (final c in [_income, _employer, _workAddress, _nomineeName, _nomineePhone, _referralPhone]) {
+    for (final c in [_income, _employer, _workAddress, _nomineeName, _nomineePhone, _referralName, _referralPhone]) {
       c.dispose();
     }
     super.dispose();
@@ -181,12 +183,23 @@ class _ApplyFlowState extends ConsumerState<_ApplyFlow> {
       e['nomineePhone'] = 'The nominee and the referrer need different numbers.';
     }
     if (_relationship == null) e['relationship'] = 'Choose your relationship with the nominee.';
-    if (_referralPhone.text.trim().isNotEmpty && _referralId == null) e['referral'] = 'Verify the referrer’s number, or clear it.';
+    return e;
+  }
+
+  // ── Step 3 validation: a verified referrer (name + mobile) is required ──
+  Map<String, String> _validateReferral() {
+    final e = <String, String>{};
+    if (_referralId == null) {
+      if (!isValidPersonName(_referralName.text)) e['referralName'] = 'Enter the referrer’s full name.';
+      e['referral'] = isValidMobile(_referralPhone.text) ? 'Tap Verify to confirm the referrer’s number.' : 'Enter the referrer’s 10-digit mobile number.';
+    }
     return e;
   }
 
   Future<void> _verifyReferral() async {
     final phone = _referralPhone.text.trim();
+    final name = _referralName.text.trim();
+    if (!isValidPersonName(name)) return setState(() => _errors = {..._errors, 'referralName': 'Enter the referrer’s full name.'});
     if (!isValidMobile(phone)) return setState(() => _errors = {..._errors, 'referral': 'Enter a 10-digit mobile number.'});
     final myPhone = mobileKey(ref.read(profileProvider).asData?.value?.phone ?? '');
     if (mobileKey(phone) == myPhone || mobileKey(phone) == mobileKey(_nomineePhone.text)) {
@@ -194,7 +207,7 @@ class _ApplyFlowState extends ConsumerState<_ApplyFlow> {
     }
     final repo = ref.read(loanRepositoryProvider);
     try {
-      final id = await repo.startReferral(phone);
+      final id = await repo.startReferral(phone, name: name);
       if (!mounted) return;
       final ok = await showOtpSheet(
         context,
@@ -207,7 +220,10 @@ class _ApplyFlowState extends ConsumerState<_ApplyFlow> {
       setState(() {
         _referralId = id;
         _verifiedReferralPhone = phone;
-        _errors = Map.of(_errors)..remove('referral');
+        _verifiedReferralName = name;
+        _errors = Map.of(_errors)
+          ..remove('referral')
+          ..remove('referralName');
       });
     } on ApiException catch (e) {
       if (mounted) setState(() => _errors = {..._errors, 'referral': e.message});
@@ -218,6 +234,7 @@ class _ApplyFlowState extends ConsumerState<_ApplyFlow> {
         _referralPhone.clear();
         _referralId = null;
         _verifiedReferralPhone = null;
+        _verifiedReferralName = null;
         _errors = Map.of(_errors)..remove('referral');
       });
 
@@ -239,9 +256,15 @@ class _ApplyFlowState extends ConsumerState<_ApplyFlow> {
     if (_step == 1) {
       final errors = _validateDetails();
       setState(() => _errors = errors);
+      if (errors.isEmpty) setState(() => _step = 2);
+      return;
+    }
+    if (_step == 2) {
+      final errors = _validateReferral();
+      setState(() => _errors = errors);
       if (errors.isNotEmpty) return;
       setState(() {
-        _step = 2;
+        _step = 3;
         _idempotencyKey = ApiClient.newIdempotencyKey();
         _consent = false;
       });
@@ -290,7 +313,7 @@ class _ApplyFlowState extends ConsumerState<_ApplyFlow> {
   Widget build(BuildContext context) {
     final canContinue = switch (_step) {
       0 => _quote != null && _quoteError == null && !_quoting,
-      1 => true,
+      1 || 2 => true,
       _ => _consent,
     };
     return PopScope(
@@ -302,7 +325,7 @@ class _ApplyFlowState extends ConsumerState<_ApplyFlow> {
         title: _titles[_step],
         subtitle: _subtitles[_step],
         onBack: _back,
-        trailing: Padding(padding: const EdgeInsets.only(right: 8), child: Center(child: Text('${_step + 1} of 3', style: LoanStyle.label))),
+        trailing: Padding(padding: const EdgeInsets.only(right: 8), child: Center(child: Text('${_step + 1} of 4', style: LoanStyle.label))),
         bottom: Column(mainAxisSize: MainAxisSize.min, children: [
           if (_step == 0 && _quote != null)
             Padding(
@@ -314,7 +337,7 @@ class _ApplyFlowState extends ConsumerState<_ApplyFlow> {
               ]),
             ),
           PrimaryPillButton(
-            label: switch (_step) { 0 => 'Continue', 1 => 'Review', _ => 'Submit application' },
+            label: switch (_step) { 0 || 1 => 'Continue', 2 => 'Review', _ => 'Submit application' },
             loading: _submitting,
             onPressed: canContinue ? _next : null,
           ),
@@ -322,7 +345,7 @@ class _ApplyFlowState extends ConsumerState<_ApplyFlow> {
         children: [
           _StepDots(step: _step),
           const SizedBox(height: 20),
-          ...switch (_step) { 0 => _loanStep(), 1 => _aboutStep(), _ => _reviewStep() },
+          ...switch (_step) { 0 => _loanStep(), 1 => _aboutStep(), 2 => _referralStep(), _ => _reviewStep() },
         ],
       ),
     );
@@ -440,18 +463,33 @@ class _ApplyFlowState extends ConsumerState<_ApplyFlow> {
           for (final r in relationships.entries) _AmountChip(label: r.value, selected: _relationship == r.key, onTap: () => setState(() => _relationship = r.key)),
         ]),
         if (_errors['relationship'] != null) _FieldError(_errors['relationship']!),
-        const SectionLabel('Referral (optional)'),
+      ];
+
+  // ── Step 3: referral (required) ──
+  List<Widget> _referralStep() => [
         if (_referralId != null)
           Panel(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             child: Row(children: [
               const Icon(LucideIcons.badgeCheck, color: AppColors.primary, size: 20),
               const SizedBox(width: 12),
-              Expanded(child: Text('+91 ${mobileKey(_verifiedReferralPhone!)} verified', style: LoanStyle.value)),
-              TextButton(onPressed: _clearReferral, child: const Text('Remove')),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(_verifiedReferralName!, style: LoanStyle.value),
+                  Text('+91 ${mobileKey(_verifiedReferralPhone!)} · verified', style: LoanStyle.label),
+                ]),
+              ),
+              TextButton(onPressed: _clearReferral, child: const Text('Change')),
             ]),
           )
-        else
+        else ...[
+          LoanField(
+            label: 'Referrer’s full name',
+            controller: _referralName,
+            textCapitalization: TextCapitalization.words,
+            error: _errors['referralName'],
+            onChanged: (_) => setState(() => _errors = Map.of(_errors)..remove('referralName')),
+          ),
           LoanField(
             label: 'Referrer’s mobile number',
             controller: _referralPhone,
@@ -463,9 +501,10 @@ class _ApplyFlowState extends ConsumerState<_ApplyFlow> {
             onChanged: (_) => setState(() {}),
             suffix: _referralPhone.text.length == 10 ? TextButton(onPressed: _verifyReferral, child: const Text('Verify')) : null,
           ),
+        ],
       ];
 
-  // ── Step 3 ──
+  // ── Step 4 ──
   List<Widget> _reviewStep() {
     final q = _quote!;
     final d = _details;
@@ -492,14 +531,14 @@ class _ApplyFlowState extends ConsumerState<_ApplyFlow> {
           const HairlineDivider(),
           InfoRow('Nominee', '${d.nominee.name} · ${relationships[d.nominee.relationship]}'),
           InfoRow('Nominee mobile', '+91 ${mobileKey(d.nominee.phone)}'),
-          if (_verifiedReferralPhone != null) InfoRow('Referrer', '+91 ${mobileKey(_verifiedReferralPhone!)}'),
+          if (_verifiedReferralPhone != null) InfoRow('Referrer', '${_verifiedReferralName ?? ''} · +91 ${mobileKey(_verifiedReferralPhone!)}'),
         ]),
       ),
       const SizedBox(height: 16),
       Notice(
         icon: LucideIcons.fileText,
         title: 'What happens next',
-        message: 'You’ll upload your Aadhaar, PAN, a selfie and your signature. Once approved, you add your bank account and sign the agreement.',
+        message: 'You’ll upload your Aadhaar, PAN, a selfie and your signature. Once approved, you add your bank account and sign the sanction letter.',
       ),
       const SizedBox(height: 12),
       InkWell(
@@ -528,7 +567,7 @@ class _StepDots extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(children: [
-        for (var i = 0; i < 3; i++) ...[
+        for (var i = 0; i < 4; i++) ...[
           Expanded(
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 250),
@@ -536,7 +575,7 @@ class _StepDots extends StatelessWidget {
               decoration: BoxDecoration(color: i <= step ? AppColors.primary : LoanStyle.line, borderRadius: BorderRadius.circular(99)),
             ),
           ),
-          if (i < 2) const SizedBox(width: 6),
+          if (i < 3) const SizedBox(width: 6),
         ],
       ]);
 }

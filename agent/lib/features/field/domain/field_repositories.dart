@@ -12,11 +12,9 @@ abstract interface class FieldRepository {
   Future<Visit> logVisit(VisitDraft draft, {required String idempotencyKey});
 }
 
-/// Targets, performance and the conduct acknowledgement.
+/// Targets and performance.
 abstract interface class PerformanceRepository {
   Future<Performance> performance({String? month});
-  Future<Conduct> conduct();
-  Future<Conduct> acknowledgeConduct(String version);
 }
 
 /// Money in the field: collecting from a customer and handing cash to the office.

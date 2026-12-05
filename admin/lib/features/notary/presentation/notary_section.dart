@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/ui/index.dart';
 import '../../../core/widgets/async_view.dart' show errorText;
 import '../../loans/presentation/widgets/loan_dialogs.dart' show showReasonDialog;
+import '../../loans/presentation/widgets/loan_document_panels.dart' show showImageViewer;
 import '../data/notary_repository.dart';
 import '../domain/notary_models.dart';
 import 'notary_upload_dialog.dart';
@@ -38,7 +39,12 @@ class _NotarySectionState extends ConsumerState<NotarySection> {
     setState(() => _busy = true);
     try {
       final uri = await ref.read(notaryRepositoryProvider).viewUrl(d.docId);
-      if (!await ref.read(externalLinkLauncherProvider)(uri) && mounted) AppToast.error(context, 'Could not open the document.');
+      if (!mounted) return;
+      if (d.mime.startsWith('image/')) {
+        await showImageViewer(context, title: d.title, url: uri); // pictures open inside the app (pinch to zoom)
+      } else if (!await ref.read(externalLinkLauncherProvider)(uri) && mounted) {
+        AppToast.error(context, 'Could not open the document.'); // PDFs go to the phone's PDF viewer
+      }
     } catch (e) {
       if (mounted) AppToast.error(context, errorText(e));
     } finally {

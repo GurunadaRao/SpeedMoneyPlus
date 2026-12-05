@@ -5,8 +5,12 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/theme/app_text_theme.dart';
+import '../../core/theme/app_tokens.dart';
 import '../../core/ui/app_badge.dart';
+import '../../core/ui/app_dialogs.dart';
 import '../../core/ui/app_empty_state.dart';
+import '../../core/ui/app_text_field.dart';
 
 /// Permission names for the ops screens. Mirrors `server/src/security/permissions.js`; it only hides controls,
 /// the server enforces every permission.
@@ -90,10 +94,10 @@ class OpsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),
+        padding: const EdgeInsets.fromLTRB(AppSpacing.xxs, AppSpacing.md, AppSpacing.xxs, AppSpacing.xs),
         child: Row(children: [
           Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
-          if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+          if (trailing != null) ...[const SizedBox(width: AppSpacing.xs), trailing!],
         ]),
       );
 }
@@ -111,7 +115,7 @@ class OpsRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Flexible(child: Text(label, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant))),
-        const SizedBox(width: 12),
+        const SizedBox(width: AppSpacing.sm),
         Flexible(
           child: Text(value,
               textAlign: TextAlign.end,
@@ -139,14 +143,12 @@ Future<String?> askReason(BuildContext context, {required String title, String c
   final c = TextEditingController();
   return showDialog<String>(
     context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, set) => AlertDialog(
-        title: Text(title),
-        content: TextField(controller: c, maxLength: 300, maxLines: 3, decoration: InputDecoration(labelText: hint), onChanged: (_) => set(() {})),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: c.text.trim().length >= 5 ? () => Navigator.pop(ctx, c.text.trim()) : null, child: Text(confirm)),
-        ],
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (_, set) => AppFormDialog(
+        title: title,
+        content: AppTextField(label: hint, controller: c, maxLength: 300, maxLines: 3, onChanged: (_) => set(() {})),
+        confirmLabel: confirm,
+        onConfirm: c.text.trim().length >= 5 ? () => Navigator.pop(dialogContext, c.text.trim()) : null,
       ),
     ),
   );
@@ -185,19 +187,16 @@ final textFetcherProvider = Provider<TextFetcher>((ref) => ApiTextFetcher(ref.wa
 /// Shows CSV text in a dialog with a copy button (no file plugin is installed in the admin app).
 Future<void> showCsvDialog(BuildContext context, String title, String csv) => showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: SizedBox(width: 560, child: SingleChildScrollView(child: SelectableText(csv, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)))),
-        actions: [
-          TextButton(
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: csv));
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: const Text('Copy and close'),
-          ),
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
-        ],
+      builder: (dialogContext) => AppFormDialog(
+        title: title,
+        width: 560,
+        content: SelectableText(csv, style: AppFont.mono(fontSize: 12)),
+        cancelLabel: 'Close',
+        confirmLabel: 'Copy and close',
+        onConfirm: () async {
+          await Clipboard.setData(ClipboardData(text: csv));
+          if (dialogContext.mounted) Navigator.pop(dialogContext);
+        },
       ),
     );
 

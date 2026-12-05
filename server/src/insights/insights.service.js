@@ -25,6 +25,8 @@ const customerItem = (u) => ({
   emailMasked: maskEmail(u.email), accountStatus: u.accountStatus ?? null, createdAt: iso(u.createdAt),
 });
 
+const ARCHIVED_STATUSES = ['archived', 'erased'];
+const OPEN_STATUSES = ['onboarding', 'pending_kyc', 'active', 'suspended', 'abandoned'];
 const customersQuery = z.object({
   phone: z.string().regex(/^\d{10}$/).optional(), // exact lookup through the phone index
   status: z.string().regex(/^[a-z_]{3,30}$/).optional(),
@@ -35,12 +37,13 @@ const customersQuery = z.object({
 async function customers(query) {
   const q = customersQuery.parse(query ?? {});
   if (q.phone) {
-    const idx = await db().doc(`phone_index/${q.phone}`).get();
+    const idx = await db().doc(`phone_index/+91${q.phone}`).get(); // the index is keyed E.164, like users.phone
     const u = idx.exists ? (await db().doc(`users/${idx.data().uid}`).get()).data() : null;
     return { customers: u && u.role === 'customer' ? [customerItem(u)] : [], nextCursor: null };
   }
-  let ref = col('users').where('role', '==', 'customer');
-  if (q.status) ref = ref.where('accountStatus', '==', q.status);
+  // Archived customers live behind their own filter (with legacy 'erased' ones); every other view leaves them out.
+  const statuses = !q.status ? OPEN_STATUSES : q.status === 'archived' ? ARCHIVED_STATUSES : [q.status];
+  let ref = col('users').where('role', '==', 'customer').where('accountStatus', 'in', statuses);
   ref = ref.orderBy('createdAt', 'desc');
   if (q.cursor) ref = ref.startAfter(new Date(q.cursor));
   const docs = (await ref.limit(q.limit + 1).get()).docs;

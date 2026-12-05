@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/auth/admin_permissions.dart';
 import '../../../../core/router/app_routes.dart';
 import '../../../../core/theme/app_semantic_colors.dart';
+import '../../../../core/theme/app_tokens.dart';
+import '../../../../core/ui/index.dart';
 import '../../../../core/widgets/async_view.dart';
 import '../../../../core/widgets/permission_gate.dart';
 import '../../../../core/widgets/status_pill.dart';
@@ -78,43 +80,56 @@ class _GrievanceDetailScreenState extends ConsumerState<GrievanceDetailScreen> {
         onRetry: () => ref.invalidate(grievanceThreadProvider(widget.grvId)),
         data: (t) {
           final g = t.grievance;
-          return ListView(padding: const EdgeInsets.all(16), children: [
-            Row(children: [
-              Expanded(child: Text(g.subject, style: Theme.of(context).textTheme.titleLarge)),
+          final theme = Theme.of(context);
+          final cs = theme.colorScheme;
+          final overdue = g.isOverdue(DateTime.now());
+          return ListView(padding: const EdgeInsets.all(AppSpacing.md), children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: Text(g.subject, style: theme.textTheme.titleLarge)),
+              const SizedBox(width: AppSpacing.xs),
               StatusPill(g.status.label, tone: grievanceTone(g.status)),
             ]),
-            const SizedBox(height: 4),
-            Text('${g.categoryLabel}${g.createdAt == null ? '' : ' · ${_stamp.format(g.createdAt!)}'}', style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-            if (g.slaDueAt != null) Text('Resolve by ${_stamp.format(g.slaDueAt!)}${g.isOverdue(DateTime.now()) ? ' (overdue)' : ''}', style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: g.isOverdue(DateTime.now()) ? Theme.of(context).colorScheme.error : Theme.of(context).colorScheme.onSurfaceVariant)),
-            const SizedBox(height: 12),
-            Card(child: Padding(padding: const EdgeInsets.all(16), child: Text(g.description))),
-            if (g.loanId != null)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(onPressed: () => context.go(AppRoutes.request(g.loanId!)), child: const Text('Open the loan')),
+            const SizedBox(height: AppSpacing.xxs),
+            Text('${g.categoryLabel}${g.createdAt == null ? '' : ' · ${_stamp.format(g.createdAt!)}'}', style: theme.textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
+            if (g.slaDueAt != null)
+              Text('Resolve by ${_stamp.format(g.slaDueAt!)}${overdue ? ' (overdue)' : ''}',
+                  style: theme.textTheme.bodyMedium?.copyWith(color: overdue ? cs.error : cs.onSurfaceVariant)),
+            const SizedBox(height: AppSpacing.sm),
+            AppCard(child: Text(g.description)),
+            if (g.resolution != null)
+              AppCard(
+                margin: const EdgeInsets.only(top: AppSpacing.xs),
+                color: context.appColors.successContainer,
+                child: Text('Resolution: ${g.resolution}', style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.onSuccessContainer)),
               ),
-            if (g.resolution != null) Card(color: context.appColors.successContainer, child: Padding(padding: const EdgeInsets.all(16), child: Text('Resolution: ${g.resolution}', style: TextStyle(color: context.appColors.onSuccessContainer)))),
-            if (g.rating != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text('Customer rating: ${g.rating}/5')),
-            const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 8, children: [
+            if (g.rating != null) Padding(padding: const EdgeInsets.only(top: AppSpacing.xs), child: Text('Customer rating: ${g.rating}/5')),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(spacing: AppSpacing.xs, runSpacing: AppSpacing.xs, children: [
               if (g.isWorkable && g.assignedTo != me?.adminId)
-                OutlinedButton(onPressed: _busy || me == null ? null : () => _run(() => ref.read(serviceRepositoryProvider).assign(g.id, assignee: me.adminId), done: 'Assigned to you'), child: const Text('Assign to me')),
-              if (g.isWorkable) FilledButton(onPressed: _busy ? null : _resolve, child: const Text('Resolve')),
+                AppButton(
+                  label: 'Assign to me',
+                  variant: AppButtonVariant.secondary,
+                  onPressed: _busy || me == null ? null : () => _run(() => ref.read(serviceRepositoryProvider).assign(g.id, assignee: me.adminId), done: 'Assigned to you'),
+                ),
+              if (g.isWorkable) AppButton(label: 'Resolve', onPressed: _busy ? null : _resolve),
               if (g.status == GrievanceStatus.resolved)
-                FilledButton(onPressed: _busy ? null : () => _run(() => ref.read(serviceRepositoryProvider).close(g.id), done: 'Complaint closed'), child: const Text('Close')),
+                AppButton(label: 'Close', onPressed: _busy ? null : () => _run(() => ref.read(serviceRepositoryProvider).close(g.id), done: 'Complaint closed')),
+              if (g.loanId != null) AppButton(label: 'Open the loan', variant: AppButtonVariant.ghost, onPressed: () => context.go(AppRoutes.request(g.loanId!))),
             ]),
-            const SizedBox(height: 16),
-            Text('Conversation', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            if (t.messages.isEmpty) Text('No messages yet.', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            const SizedBox(height: AppSpacing.md),
+            Text('Conversation', style: theme.textTheme.titleMedium),
+            const SizedBox(height: AppSpacing.xs),
+            if (t.messages.isEmpty) Text('No messages yet.', style: theme.textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
             for (final m in t.messages) _Bubble(m),
             if (g.status != GrievanceStatus.closed) ...[
-              const SizedBox(height: 12),
-              TextField(controller: _reply, minLines: 2, maxLines: 5, maxLength: 2000, decoration: InputDecoration(labelText: _internal ? 'Internal note' : 'Reply to customer')),
+              const SizedBox(height: AppSpacing.sm),
+              AppTextField(label: _internal ? 'Internal note' : 'Reply to customer', controller: _reply, minLines: 2, maxLines: 5, maxLength: 2000),
+              const SizedBox(height: AppSpacing.xs),
               Row(children: [
                 Checkbox(value: _internal, onChanged: (v) => setState(() => _internal = v ?? false)),
                 const Expanded(child: Text('Internal note (customer cannot see it)')),
-                FilledButton(onPressed: _busy ? null : _send, child: Text(_internal ? 'Save note' : 'Send')),
+                const SizedBox(width: AppSpacing.xs),
+                AppButton(label: _internal ? 'Save note' : 'Send', isLoading: _busy, onPressed: _busy ? null : _send),
               ]),
             ],
           ]);
@@ -135,16 +150,16 @@ class _Bubble extends StatelessWidget {
     return Align(
       alignment: m.fromCustomer ? Alignment.centerLeft : Alignment.centerRight,
       child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.all(12),
+        margin: const EdgeInsets.only(bottom: AppSpacing.xs),
+        padding: const EdgeInsets.all(AppSpacing.sm),
         constraints: const BoxConstraints(maxWidth: 520),
         decoration: BoxDecoration(
           color: m.internal ? context.appColors.warningContainer : (m.fromCustomer ? cs.surfaceContainerLow : cs.tertiaryContainer),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: AppRadius.lgAll,
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('$who${m.at == null ? '' : ' · ${_stamp.format(m.at!)}'}', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpacing.xxs),
           Text(m.text),
         ]),
       ),

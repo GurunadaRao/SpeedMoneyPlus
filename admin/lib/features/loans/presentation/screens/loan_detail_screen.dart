@@ -7,6 +7,7 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../auth/presentation/auth_providers.dart';
 import '../../../console/presentation/console_providers.dart';
+import '../../../notary/data/notary_repository.dart' show notaryFilePickerProvider;
 import '../../../risk/presentation/screens/risk_screens.dart';
 import '../../domain/loan_actions.dart';
 import '../../domain/loan_models.dart';
@@ -88,6 +89,21 @@ class _LoanDetailScreenState extends ConsumerState<LoanDetailScreen> {
     }
   }
 
+  /// The transfer screenshot opens inside the app; a PDF bank advice goes to the PDF viewer. Audited by the server.
+  Future<void> _openPayoutProof() async {
+    try {
+      final proof = await ref.read(loansRepositoryProvider).payoutProofLink(widget.loanId);
+      if (!mounted) return;
+      if (proof.mime.startsWith('image/')) {
+        await showImageViewer(context, title: 'Payout proof', url: proof.url);
+      } else {
+        await _launch(proof.url);
+      }
+    } on ApiException catch (e) {
+      _snack(e.message, error: true);
+    }
+  }
+
   Future<void> _launch(Uri uri) async {
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) _snack('Could not open the document.', error: true);
   }
@@ -129,6 +145,7 @@ class _LoanDetailScreenState extends ConsumerState<LoanDetailScreen> {
                   d: d,
                   payments: ref.watch(loanPaymentsProvider(widget.loanId)),
                   onReverse: canReversePayments(me?.role) && !_busy ? (p) => _reverse(p, repo) : null,
+                  onViewProof: _openPayoutProof,
                 ),
               ],
           };
@@ -187,8 +204,24 @@ class _LoanDetailScreenState extends ConsumerState<LoanDetailScreen> {
           await _run(() => repo.startDisbursement(id), 'Payout started. A different admin must confirm it.');
         }
       case LoanAction.confirmPayout:
-        final req = await showPayoutDialog(context, netPaise: d.quote.netDisbursalPaise);
-        if (req != null) await _run(() => repo.confirmDisbursement(id, utr: req.utr, amountPaise: d.quote.netDisbursalPaise, remarks: req.remarks), 'Payout confirmed. The loan is now active.');
+        final req = await showPayoutDialog(context, netPaise: d.quote.netDisbursalPaise, pickProof: ref.read(notaryFilePickerProvider));
+        if (req != null) {
+          await _run(() async {
+            final proofFileRef = await repo.uploadPayoutProof(id, bytes: req.proof.bytes, mime: req.proof.mime!);
+            await repo.confirmDisbursement(id, utr: req.utr, amountPaise: d.quote.netDisbursalPaise, remarks: req.remarks, proofFileRef: proofFileRef);
+          }, 'Payout confirmed with proof. The loan is now active.');
+        }
+      case LoanAction.addPayoutProof:
+        final file = await ref.read(notaryFilePickerProvider)().catchError((_) => null);
+        if (file == null || !mounted) return;
+        final problem = payoutProofProblem(file);
+        if (problem != null) return _snack(problem, error: true);
+        if (await showConfirmDialog(context, title: 'Add payout proof?', message: '${file.name}\nThe customer will see this on their loan. It cannot be replaced later.', confirmLabel: 'Add proof')) {
+          await _run(() async {
+            final fileRef = await repo.uploadPayoutProof(id, bytes: file.bytes, mime: file.mime!);
+            await repo.attachPayoutProof(id, fileRef: fileRef);
+          }, 'Payout proof added. The customer has been told.');
+        }
       case LoanAction.recordPayment:
         final req = await showPaymentDialog(context, outstandingPaise: d.summary?.outstandingPaise ?? 0);
         if (req != null) await _run(() => repo.recordPayment(id, amountPaise: req.amountPaise, channel: req.channel, reference: req.reference), 'Payment recorded.');
@@ -221,6 +254,7 @@ class _Actions extends StatelessWidget {
     LoanAction.verifyBank: 'Verify bank details',
     LoanAction.startPayout: 'Start payout',
     LoanAction.confirmPayout: 'Confirm payout',
+    LoanAction.addPayoutProof: 'Add payout proof',
     LoanAction.recordPayment: 'Record a payment',
     LoanAction.assignAgent: 'Assign field agent',
   };

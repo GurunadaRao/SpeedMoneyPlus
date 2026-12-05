@@ -9,7 +9,6 @@ import '../../core/auth/admin_permissions.dart';
 import '../../core/format/money.dart';
 import '../../core/router/app_routes.dart';
 import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_text_theme.dart';
 import '../../core/ui/index.dart';
 import '../../core/widgets/async_view.dart';
 import '../auth/presentation/auth_providers.dart';
@@ -46,12 +45,7 @@ class AgentsScreen extends ConsumerWidget {
               children: [
                 Text(
                   'FIELD AGENTS (${list.length})',
-                  style: AppFont.style(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.8,
-                    color: AppColors.textMuted,
-                  ),
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurfaceVariant, letterSpacing: 0.8),
                 ),
                 Wrap(
                   spacing: 8,
@@ -208,11 +202,7 @@ class _AgentWorkspaceScreenState extends ConsumerState<AgentWorkspaceScreen> {
                   backgroundColor: AppColors.secondary,
                   child: Text(
                     o.agent.name[0].toUpperCase(),
-                    style: AppFont.style(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: Theme.of(context).colorScheme.onSecondary,
-                    ),
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSecondary),
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -222,29 +212,19 @@ class _AgentWorkspaceScreenState extends ConsumerState<AgentWorkspaceScreen> {
                     children: [
                       Text(
                         o.agent.name,
-                        style: AppFont.style(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.primaryDark,
-                        ),
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
                       ),
                       Text(
                         [
                           o.agent.phoneMasked,
                           o.agent.email,
                         ].whereType<String>().join('  ·  '),
-                        style: AppFont.style(
-                          fontSize: 12.5,
-                          color: AppColors.textSecondary,
-                        ),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                       ),
                       if (o.agent.lastLoginAt != null)
                         Text(
                           'Last signed in ${_when.format(o.agent.lastLoginAt!)}',
-                          style: AppFont.style(
-                            fontSize: 11.5,
-                            color: AppColors.textMuted,
-                          ),
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                         ),
                     ],
                   ),
@@ -368,7 +348,7 @@ class _CustomersList extends ConsumerWidget {
       child: list.isEmpty
           ? Text(
               'No customers assigned.',
-              style: AppFont.style(fontSize: 13, color: AppColors.textMuted),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
             )
           : Column(
               children: [
@@ -378,18 +358,11 @@ class _CustomersList extends ConsumerWidget {
                     onTap: () => context.go(AppRoutes.request(c.loanId)),
                     title: Text(
                       c.name,
-                      style: AppFont.style(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primaryDark,
-                      ),
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     subtitle: Text(
                       '${c.phoneMasked ?? ''}${c.nextDueDate == null ? '' : '  ·  next due ${c.nextDueDate}'}',
-                      style: AppFont.style(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
-                      ),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                     trailing: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -398,11 +371,8 @@ class _CustomersList extends ConsumerWidget {
                         if (c.outstandingPaise != null)
                           Text(
                             formatPaise(c.outstandingPaise!),
-                            style: AppFont.style(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.primaryDark,
-                            ),
+                            // Tight line height: the amount and the OVERDUE badge share the tile's trailing slot.
+                            style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700, height: 1.2),
                           ),
                         if (c.overdue) const _Pill('OVERDUE', false),
                       ],
@@ -431,7 +401,7 @@ class _CollectionsList extends ConsumerWidget {
       child: list.isEmpty
           ? Text(
               'No collections yet.',
-              style: AppFont.style(fontSize: 13, color: AppColors.textMuted),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
             )
           : Column(
               children: [
@@ -443,28 +413,17 @@ class _CollectionsList extends ConsumerWidget {
                         : () => context.go(AppRoutes.request(p.loanId)),
                     title: Text(
                       p.receiptNo ?? 'Payment',
-                      style: AppFont.style(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primaryDark,
-                      ),
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     subtitle: Text(
                       '${p.channel} · ${p.status}${p.createdAt == null ? '' : ' · ${_when.format(p.createdAt!)}'}',
-                      style: AppFont.style(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
-                      ),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                     trailing: Text(
                       formatPaise(p.amountPaise),
-                      style: AppFont.style(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: p.status == 'completed'
-                            ? AppColors.primary
-                            : AppColors.textMuted,
-                      ),
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700, color: p.status == 'completed'
+                            ? Theme.of(context).colorScheme.primary
+                            : Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                   ),
               ],
@@ -473,28 +432,14 @@ class _CollectionsList extends ConsumerWidget {
   );
 }
 
-/// Same rules as the server's staff password policy (lib/passwordHasher.policyViolation): 12–128 characters, upper and
-/// lower case and a digit, and not containing the person's name parts or email name (3+ letters). Null when fine.
+/// Agent passwords have no strength rules (owner's decision), same as the server: anything from 1 to 128 characters.
 String? staffPasswordError(String pw, {String name = '', String email = ''}) {
-  if (pw.length < 12) return 'Use at least 12 characters';
+  if (pw.isEmpty) return 'Enter a password';
   if (pw.length > 128) return 'Use at most 128 characters';
-  if (!RegExp('[a-z]').hasMatch(pw) ||
-      !RegExp('[A-Z]').hasMatch(pw) ||
-      !RegExp(r'\d').hasMatch(pw)) {
-    return 'Use upper and lower case letters and a digit';
-  }
-  final lower = pw.toLowerCase();
-  final parts = [
-    email.trim().split('@').first,
-    ...name.trim().split(RegExp(r'\s+')),
-  ].where((p) => p.length >= 3);
-  if (parts.any((p) => lower.contains(p.toLowerCase()))) {
-    return 'Do not use the agent’s name or email in the password';
-  }
   return null;
 }
 
-/// A new password with confirmation. The server applies the staff password policy.
+/// A new agent password with confirmation (no strength rules; 1–128 characters).
 Future<String?> showNewPasswordDialog(BuildContext context) =>
     showDialog<String>(
       context: context,
@@ -650,8 +595,7 @@ class _CreateAgentScreenState extends ConsumerState<CreateAgentScreen> {
                     obscureText: true,
                     decoration: const InputDecoration(
                       labelText: 'Temporary password',
-                      helperText: '12+ characters, upper and lower case and a digit; not the name or email',
-                      helperMaxLines: 2,
+                      helperText: 'Any password (up to 128 characters)',
                     ),
                     validator: (v) => staffPasswordError(
                       v ?? '',
@@ -746,26 +690,16 @@ class _HandoversScreenState extends ConsumerState<HandoversScreen> {
                                 children: [
                                   Text(
                                     formatPaise(h.amountPaise),
-                                    style: AppFont.style(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w800,
-                                      color: AppColors.primaryDark,
-                                    ),
+                                    style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
                                   ),
                                   Text(
                                     '${names[h.agentId] ?? h.agentId}${h.createdAt == null ? '' : ' · ${_when.format(h.createdAt!)}'}',
-                                    style: AppFont.style(
-                                      fontSize: 12,
-                                      color: AppColors.textSecondary,
-                                    ),
+                                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                                   ),
                                   if (h.note?.isNotEmpty ?? false)
                                     Text(
                                       h.note!,
-                                      style: AppFont.style(
-                                        fontSize: 12,
-                                        color: AppColors.textMuted,
-                                      ),
+                                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                                     ),
                                 ],
                               ),

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/config/app_config.dart';
 import '../../../../core/state/app_state.dart';
+import '../../../../core/widgets/app_state_view.dart';
 
 /// Animated fintech opening screen displaying the SpeedMoney logo.
 class SplashScreen extends ConsumerStatefulWidget {
@@ -53,6 +54,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     );
 
     _controller.forward();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) precacheStateIllustrations(context);
+    });
     _scheduleNavigation();
   }
 

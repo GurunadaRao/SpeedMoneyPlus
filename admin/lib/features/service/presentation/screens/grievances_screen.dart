@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/auth/admin_permissions.dart';
 import '../../../../core/router/app_routes.dart';
+import '../../../../core/theme/app_tokens.dart';
+import '../../../../core/ui/index.dart';
 import '../../../../core/widgets/async_view.dart';
 import '../../../../core/widgets/permission_gate.dart';
 import '../../../../core/widgets/status_pill.dart';
@@ -33,7 +35,7 @@ class _GrievancesScreenState extends ConsumerState<GrievancesScreen> {
   GrievanceStatus? _filter;
 
   Widget _chip(String label, GrievanceStatus? value) => Padding(
-        padding: const EdgeInsets.only(right: 8),
+        padding: const EdgeInsets.only(right: AppSpacing.xs),
         child: ChoiceChip(label: Text(label), selected: _filter == value, onSelected: (_) => setState(() => _filter = value)),
       );
 
@@ -47,7 +49,7 @@ class _GrievancesScreenState extends ConsumerState<GrievancesScreen> {
           height: 56,
           child: ListView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
             children: [_chip('All', null), for (final s in GrievanceStatus.values) _chip(s.label, s)],
           ),
         ),
@@ -77,20 +79,31 @@ class _GrievanceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final overdue = g.isOverdue(DateTime.now());
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: ListTile(
-        onTap: () => context.go(AppRoutes.grievance(g.id)),
-        title: Text(g.subject, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text('${g.categoryLabel} · ${g.createdAt == null ? '' : _day.format(g.createdAt!)}${g.assignedTo == null ? ' · Unassigned' : ''}'),
+    final theme = Theme.of(context);
+    return AppCard(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      onTap: () => context.go(AppRoutes.grievance(g.id)),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(g.subject, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall),
+            const SizedBox(height: AppSpacing.xxs),
+            Text('${g.categoryLabel} · ${g.createdAt == null ? '' : _day.format(g.createdAt!)}${g.assignedTo == null ? ' · Unassigned' : ''}',
+                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+          ]),
         ),
-        trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-          StatusPill(g.status.label, tone: grievanceTone(g.status)),
-          if (overdue) Padding(padding: const EdgeInsets.only(top: 4), child: Text('Overdue', style: Theme.of(context).textTheme.labelMedium?.copyWith(color: Theme.of(context).colorScheme.error))),
-        ]),
-      ),
+        const SizedBox(width: AppSpacing.xs),
+        Flexible(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            StatusPill(g.status.label, tone: grievanceTone(g.status)),
+            if (overdue)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.xxs),
+                child: Text('Overdue', style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.error)),
+              ),
+          ]),
+        ),
+      ]),
     );
   }
 }

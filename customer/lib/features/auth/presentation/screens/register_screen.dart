@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/network/api_client.dart';
+import '../../../../core/platform/identity_hints.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/widgets/auth_shell.dart';
@@ -87,7 +88,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   Future<void> _sendEmailCode() async {
     final email = _email.text.trim().toLowerCase();
-    if (email.isEmpty) return setState(() => _emailError = 'Please enter your email address');
+    if (email.isEmpty) return setState(() => _emailError = 'Tap above to choose your Google account');
     if (!emailRe.hasMatch(email)) return setState(() => _emailError = 'Enter a valid email address');
     if (_busy) return;
     setState(() => _busy = true);
@@ -165,6 +166,19 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     }
   }
 
+  /// The email comes only from the phone's Google account chooser; it cannot be typed or edited. Choosing again
+  /// replaces it. The email code that follows still proves the person owns it.
+  Future<void> _pickEmail() async {
+    if (_busy) return;
+    final email = await ref.read(identityHintsProvider).email();
+    if (!mounted) return;
+    if (email == null || email.trim().isEmpty) {
+      return setState(() => _emailError = 'Choose a Google account on this phone to continue');
+    }
+    _email.text = email.trim().toLowerCase();
+    setState(() => _emailError = null);
+  }
+
   Widget _emailStage() {
     if (_emailChallenge != null) {
       return StepScaffold(
@@ -188,7 +202,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       illustration: 'assets/images/illustrations/register_identity.png',
       fallbackIcon: LucideIcons.mail,
       title: 'Enter Email Address',
-      subtitle: 'You will use this email to sign in',
+      subtitle: 'Choose the Google account on this phone. You will use this email to sign in',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -196,12 +210,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             controller: _email,
             focusNode: _emailFocus,
             icon: LucideIcons.mail,
-            hint: 'Email address',
+            hint: 'Tap to choose your Google account',
             errorText: _emailError,
-            keyboardType: TextInputType.emailAddress,
-            textInputAction: TextInputAction.done,
-            autofillHints: const [AutofillHints.email],
-            onSubmitted: (_) => _sendEmailCode(),
+            readOnly: true, // from the Google account chooser only
+            onTap: _pickEmail,
+            suffixIcon: const Icon(LucideIcons.chevronDown, size: 18),
           ),
           const SizedBox(height: 32),
           PrimaryPillButton(label: 'Send Verification Code', loading: _busy, onPressed: _sendEmailCode),
@@ -219,6 +232,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           title: 'Create Account',
           subtitle: 'Enter your mobile number to get started',
           onVerified: _phoneVerified,
+          // Only on the mobile-number step: later steps of sign-up don't offer a switch to sign-in.
+          entryFooter: Center(
+            child: TextButton(
+              onPressed: _busy ? null : () => context.go(AppRoutes.login),
+              child: const Text('Already have an account? Sign in'),
+            ),
+          ),
         ),
       _Stage.email => KeyedSubtree(key: const ValueKey('email'), child: _emailStage()),
       _Stage.password => StepScaffold(
@@ -237,13 +257,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AnimatedSwitcher(duration: const Duration(milliseconds: 300), child: body),
-          const SizedBox(height: 16),
-          Center(
-            child: TextButton(
-              onPressed: _busy ? null : () => context.go(AppRoutes.login),
-              child: const Text('Already have an account? Sign in'),
-            ),
-          ),
         ],
       ),
     );

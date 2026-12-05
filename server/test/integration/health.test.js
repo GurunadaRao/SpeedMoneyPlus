@@ -30,7 +30,7 @@ test('health, metrics and version', { skip: !EMU && 'run via npm run test:emu' }
     assert.equal(ok.status, 200);
     const text = typeof ok.body === 'string' ? ok.body : ok.text ?? '';
     assert.match(text, /http_requests_total\{method="GET",route="\/health\/live",status="200"\}/);
-    assert.ok(!/ln_[a-f0-9]{24}/.test(text), 'no ids in labels');
+    assert.ok(!/ln_[a-f0-9]{24}|SML[0-9A-Z]{9}/.test(text), 'no ids in labels');
     if (prev === undefined) delete process.env.METRICS_TOKEN; else process.env.METRICS_TOKEN = prev;
   });
 });

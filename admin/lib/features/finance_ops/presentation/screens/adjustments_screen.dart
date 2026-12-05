@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/auth/admin_permissions.dart';
 import '../../../../core/format/money.dart';
 import '../../../../core/router/app_routes.dart';
+import '../../../../core/theme/app_tokens.dart';
+import '../../../../core/ui/index.dart';
 import '../../../../core/widgets/async_view.dart';
 import '../../../../core/widgets/permission_gate.dart';
 import '../../../../core/widgets/status_pill.dart';
@@ -30,7 +32,7 @@ class _AdjustmentsScreenState extends ConsumerState<AdjustmentsScreen> {
   String? _status = 'pending';
 
   Widget _chip(String label, String? value) => Padding(
-        padding: const EdgeInsets.only(right: 8),
+        padding: const EdgeInsets.only(right: AppSpacing.xs),
         child: ChoiceChip(label: Text(label), selected: _status == value, onSelected: (_) => setState(() => _status = value)),
       );
 
@@ -80,11 +82,12 @@ class _AdjustmentsScreenState extends ConsumerState<AdjustmentsScreen> {
             Expanded(
               child: ListView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                 children: [_chip('Pending', 'pending'), _chip('Approved', 'approved'), _chip('Rejected', 'rejected'), _chip('All', null)],
               ),
             ),
-            if (canRequest) Padding(padding: const EdgeInsets.only(right: 12), child: FilledButton.icon(onPressed: _request, icon: const Icon(Icons.add), label: const Text('New request'))),
+            if (canRequest)
+              Padding(padding: const EdgeInsets.only(right: AppSpacing.sm), child: AppButton(label: 'New request', icon: Icons.add, onPressed: _request)),
           ]),
         ),
         Expanded(
@@ -121,28 +124,30 @@ class _AdjustmentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tone = a.isPending ? PillTone.warn : (a.status == 'approved' ? PillTone.good : PillTone.bad);
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(child: Text('${a.kind.label}${a.amountPaise == null ? '' : ' · ${formatPaise(a.amountPaise!)}'}', style: Theme.of(context).textTheme.titleSmall)),
-            StatusPill(a.status == 'pending' ? 'Pending' : (a.status == 'approved' ? 'Approved' : 'Rejected'), tone: tone),
-          ]),
-          const SizedBox(height: 4),
-          Text(a.reason),
-          const SizedBox(height: 4),
-          Text('Asked by ${a.requestedBy}${a.createdAt == null ? '' : ' · ${_day.format(a.createdAt!)}'}', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-          if (a.decisionNote != null) Text('Decision: ${a.decisionNote}', style: const TextStyle(fontStyle: FontStyle.italic, fontSize: 12)),
-          Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => context.go(AppRoutes.request(a.loanId)), child: const Text('Open the loan'))),
-          if (onDecide != null)
-            Wrap(spacing: 8, children: [
-              FilledButton(onPressed: () => onDecide!(true), child: const Text('Approve')),
-              OutlinedButton(onPressed: () => onDecide!(false), child: const Text('Reject')),
-            ]),
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    return AppCard(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text('${a.kind.label}${a.amountPaise == null ? '' : ' · ${formatPaise(a.amountPaise!)}'}', style: theme.textTheme.titleSmall)),
+          const SizedBox(width: AppSpacing.xs),
+          StatusPill(a.status == 'pending' ? 'Pending' : (a.status == 'approved' ? 'Approved' : 'Rejected'), tone: tone),
         ]),
-      ),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(a.reason),
+        const SizedBox(height: AppSpacing.xxs),
+        Text('Asked by ${a.requestedBy}${a.createdAt == null ? '' : ' · ${_day.format(a.createdAt!)}'}', style: muted),
+        if (a.decisionNote != null) Text('Decision: ${a.decisionNote}', style: muted?.copyWith(fontStyle: FontStyle.italic)),
+        const SizedBox(height: AppSpacing.xs),
+        Wrap(spacing: AppSpacing.xs, runSpacing: AppSpacing.xs, children: [
+          if (onDecide != null) ...[
+            AppButton(label: 'Approve', onPressed: () => onDecide!(true)),
+            AppButton(label: 'Reject', variant: AppButtonVariant.dangerOutlined, onPressed: () => onDecide!(false)),
+          ],
+          AppButton(label: 'Open the loan', variant: AppButtonVariant.ghost, onPressed: () => context.go(AppRoutes.request(a.loanId))),
+        ]),
+      ]),
     );
   }
 }

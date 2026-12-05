@@ -16,6 +16,7 @@ import '../../features/loans/presentation/screens/loans_queue_screen.dart';
 import '../../features/splash/presentation/screens/splash_screen.dart';
 import '../shell/admin_shell.dart';
 import '../state/app_state.dart';
+import '../ui/app_state_view.dart';
 import 'app_routes.dart';
 import 'feature_routes.dart';
 
@@ -59,6 +60,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       }
       return AppRoutes.legacyRedirects[loc];
     },
+    errorBuilder: (context, state) => Scaffold(
+      body: Center(
+        child: AppStateView.notFound(
+          title: 'Page not found',
+          message: 'That console page does not exist or has been moved.',
+          actionLabel: 'Back to Home',
+          onAction: () => context.go(AppRoutes.home),
+        ),
+      ),
+    ),
     routes: [
       GoRoute(path: AppRoutes.splash, builder: (context, state) => const SplashScreen()),
       GoRoute(path: AppRoutes.login, builder: (context, state) => const AdminLoginScreen()),
@@ -101,7 +112,9 @@ class _ProductEditPage extends ConsumerWidget {
           error: (_, _) => Center(child: TextButton(onPressed: () => ref.invalidate(productsProvider), child: const Text('Could not load. Retry'))),
           data: (list) {
             final found = list.where((p) => p.productId == productId);
-            return found.isEmpty ? const Center(child: Text('That product was not found.')) : ProductFormScreen(product: found.first);
+            return found.isEmpty
+                ? const Center(child: AppStateView.notFound(title: 'Product not found', message: 'That loan product was not found.'))
+                : ProductFormScreen(product: found.first);
           },
         );
   }

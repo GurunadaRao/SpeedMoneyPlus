@@ -12,8 +12,10 @@ abstract interface class CustomersRepository {
   /// Suspend or reactivate (reason required, audited, the customer is told).
   Future<void> setAccess(String uid, {required bool suspend, required String reason});
 
-  /// Erases personal data. The server demands the literal confirmation word.
-  Future<void> erase(String uid, {required String reason});
+  /// Archives the customer: sign-in removed, every record kept (listed under Archived). The server demands the
+  /// literal confirmation word. [force]: archive even while a loan is open (an application not yet paid out is
+  /// cancelled; a paid-out loan is kept).
+  Future<void> archive(String uid, {required String reason, bool force = false});
 
   Future<List<EditRequest>> editRequests({String? status});
   Future<void> approveEdit(String requestId, {required DateTime until, String? note});
@@ -39,7 +41,8 @@ class CustomersApiRepository implements CustomersRepository {
       _api.post('/api/admin/users/$uid/access', body: {'action': suspend ? 'suspend' : 'reactivate', 'reason': reason});
 
   @override
-  Future<void> erase(String uid, {required String reason}) => _api.post('/api/admin/users/$uid/erase', body: {'reason': reason, 'confirm': 'DELETE'});
+  Future<void> archive(String uid, {required String reason, bool force = false}) =>
+      _api.post('/api/admin/users/$uid/archive', body: {'reason': reason, 'confirm': 'ARCHIVE', if (force) 'force': true});
 
   @override
   Future<List<EditRequest>> editRequests({String? status}) async {

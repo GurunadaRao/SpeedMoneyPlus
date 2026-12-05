@@ -3,6 +3,8 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/format/money.dart';
+import '../../../../core/theme/app_tokens.dart';
+import '../../../../core/ui/index.dart';
 import '../../../auth/presentation/auth_providers.dart';
 import '../../../ops_common/ops_common.dart';
 import '../../domain/agent_performance_models.dart';
@@ -32,7 +34,7 @@ class _AgentPerformanceScreenState extends ConsumerState<AgentPerformanceScreen>
     return OpsBody<List<AgentRef>>(
       value: ref.watch(agentListProvider),
       onRetry: () => ref.invalidate(agentListProvider),
-      data: (agents) => ListView(padding: const EdgeInsets.all(16), children: [
+      data: (agents) => ListView(padding: const EdgeInsets.all(AppSpacing.md), children: [
         DropdownButtonFormField<String>(
           isExpanded: true,
           initialValue: _agentId,
@@ -42,23 +44,23 @@ class _AgentPerformanceScreenState extends ConsumerState<AgentPerformanceScreen>
         ),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           IconButton(tooltip: 'Previous month', onPressed: () => _shift(-1), icon: const Icon(Icons.chevron_left)),
-          Flexible(child: Text(DateFormat('MMMM y').format(_month), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))),
+          Flexible(child: Text(DateFormat('MMMM y').format(_month), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall)),
           IconButton(tooltip: 'Next month', onPressed: () => _shift(1), icon: const Icon(Icons.chevron_right)),
         ]),
         if (_agentId == null)
-          const Padding(padding: EdgeInsets.all(32), child: Center(child: Text('Choose an agent.')))
+          const AppEmptyState(icon: Icons.person_search_outlined, title: 'Choose an agent.', description: 'Pick an agent above to see the month.')
         else
           OpsBody<AgentPerformance>(
             value: ref.watch(agentPerformanceProvider((_agentId!, _monthKey))),
             onRetry: () => ref.invalidate(agentPerformanceProvider((_agentId!, _monthKey))),
-            data: (p) => _Detail(p, canSetTarget: canSetTarget, onTarget: () => _editTarget(p)),
+            data: (p) => AppCard(child: _Detail(p, canSetTarget: canSetTarget, onTarget: () => _editTarget(p))),
           ),
       ]),
     );
   }
 
   Future<void> _editTarget(AgentPerformance p) async {
-    final saved = await showDialog<bool>(context: context, builder: (_) => _TargetDialog(agentId: p.agentId, month: p.month, current: p.target));
+    final saved = await showDialog<bool>(context: context, builder: (dialogContext) => _TargetDialog(agentId: p.agentId, month: p.month, current: p.target));
     if (saved == true) ref.invalidate(agentPerformanceProvider((p.agentId, p.month)));
   }
 }
@@ -77,7 +79,7 @@ class _Detail extends StatelessWidget {
         OpsRow('Promises made', '${p.promisesMade}'),
         OpsRow('Kept / broken / open', '${p.promisesKept} / ${p.promisesBroken} / ${p.promisesOpen}'),
         OpsRow('Promises kept', _pct(p.promiseKeptPct)),
-        OpsSection('Target', trailing: canSetTarget ? TextButton(onPressed: onTarget, child: Text(p.target == null ? 'Set target' : 'Change')) : null),
+        OpsSection('Target', trailing: canSetTarget ? AppButton(label: p.target == null ? 'Set target' : 'Change', variant: AppButtonVariant.ghost, onPressed: onTarget) : null),
         if (p.target == null)
           const Text('No target set for this month.')
         else ...[
@@ -124,15 +126,15 @@ class _TargetDialogState extends ConsumerState<_TargetDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: Text('Target for ${widget.month}'),
+  Widget build(BuildContext context) => AppFormDialog(
+        title: 'Target for ${widget.month}',
+        confirmLabel: 'Save',
+        busy: _busy,
+        onConfirm: _valid && !_busy ? _save : null,
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: _amount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Collection target (₹)'), onChanged: (_) => setState(() {})),
-          TextField(controller: _visits, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Visits target'), onChanged: (_) => setState(() {})),
+          AppTextField(label: 'Collection target (₹)', controller: _amount, keyboardType: TextInputType.number, onChanged: (_) => setState(() {})),
+          const SizedBox(height: AppSpacing.sm),
+          AppTextField(label: 'Visits target', controller: _visits, keyboardType: TextInputType.number, onChanged: (_) => setState(() {})),
         ]),
-        actions: [
-          TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(onPressed: _valid && !_busy ? _save : null, child: const Text('Save')),
-        ],
       );
 }

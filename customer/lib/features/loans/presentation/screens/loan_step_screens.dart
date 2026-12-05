@@ -23,6 +23,7 @@ import '../capture/photo_cropper.dart';
 import '../capture/selfie_check.dart';
 import '../loan_providers.dart';
 import '../widgets/loan_ui.dart';
+import '../widgets/sanction_letter_view.dart';
 
 const _maxUploadBytes = 5 * 1024 * 1024;
 
@@ -144,7 +145,7 @@ class _KycFormState extends ConsumerState<_KycForm> {
           controller: _pan,
           hint: 'ABCDE1234F',
           textCapitalization: TextCapitalization.characters,
-          inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')), LengthLimitingTextInputFormatter(10)],
+          inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')), const UpperCaseFormatter(), LengthLimitingTextInputFormatter(10)],
           error: _errors['pan'],
         ),
         const SectionLabel('Uploads'),
@@ -391,11 +392,14 @@ class _BankFormState extends ConsumerState<_BankForm> {
       );
 }
 
-// ════════════════════════════ Agreement (KFS + e-sign) ════════════════════════════
+// ════════════════════════════ Sanction letter (KFS + sanction letter, e-sign) ════════════════════════════
 
 class AgreementScreen extends ConsumerStatefulWidget {
-  const AgreementScreen({super.key, required this.loanId});
+  const AgreementScreen({super.key, required this.loanId, this.today});
   final String loanId;
+
+  /// Test seam; defaults to now.
+  final DateTime? today;
 
   @override
   ConsumerState<AgreementScreen> createState() => _AgreementScreenState();
@@ -420,11 +424,18 @@ class _AgreementScreenState extends ConsumerState<AgreementScreen> {
     }
   }
 
+  bool _canChoose(KeyFacts k) => k.canStartThisMonth(widget.today ?? DateTime.now());
+
   Future<void> _sign(KeyFacts kfs) async {
     final repo = ref.read(loanRepositoryProvider);
     setState(() => _starting = true);
     String proofId;
     try {
+      // EMI day already passed this month → no choice was shown; record "next month" so the customer signs exactly that.
+      if (kfs.emiDays.isNotEmpty && !_canChoose(kfs) && kfs.emiStart != EmiStart.nextMonth) {
+        kfs = await repo.chooseEmiStart(widget.loanId, EmiStart.nextMonth);
+        ref.invalidate(keyFactsProvider(widget.loanId));
+      }
       proofId = await repo.startEsign(widget.loanId, kfs.kfsHash);
     } on ApiException catch (e) {
       AppToast.error(e.message);
@@ -437,14 +448,14 @@ class _AgreementScreenState extends ConsumerState<AgreementScreen> {
     final ok = await showOtpSheet(
       context,
       title: 'Sign with OTP',
-      message: 'Enter the 6-digit code sent to your registered mobile number to sign the agreement.',
-      verifyLabel: 'Sign agreement',
+      message: 'Enter the 6-digit code sent to your registered mobile number to sign the sanction letter.',
+      verifyLabel: 'Sign sanction letter',
       onVerify: (code) => repo.verifyEsign(widget.loanId, kfsHash: kfs.kfsHash, proofId: proofId, otp: code),
       onResend: () async => proofId = await repo.startEsign(widget.loanId, kfs.kfsHash),
     );
     if (!ok || !mounted) return;
     refreshLoans(ref, widget.loanId);
-    AppToast.success('Agreement signed');
+    AppToast.success('Sanction letter signed');
     context.go(AppRoutes.loan(widget.loanId));
   }
 
@@ -452,9 +463,11 @@ class _AgreementScreenState extends ConsumerState<AgreementScreen> {
   Widget build(BuildContext context) {
     final kfs = ref.watch(keyFactsProvider(widget.loanId));
     final k = kfs.asData?.value;
+    final choose = k != null && _canChoose(k);
+    final needsChoice = k != null && choose && k.needsEmiStart;
     return FlowScaffold(
-      title: 'Your loan agreement',
-      subtitle: 'The Key Facts Statement sums up everything you’re agreeing to. Please read it before signing.',
+      title: 'Your sanction letter',
+      subtitle: 'The Key Facts Statement and Sanction Letter below are what you sign with OTP. Please read them fully before signing.',
       bottom: k == null || k.signed
           ? null
           : Column(mainAxisSize: MainAxisSize.min, children: [
@@ -462,21 +475,42 @@ class _AgreementScreenState extends ConsumerState<AgreementScreen> {
                 onTap: () => setState(() => _accepted = !_accepted),
                 child: Row(children: [
                   Checkbox(value: _accepted, onChanged: (v) => setState(() => _accepted = v ?? false), activeColor: AppColors.primary),
-                  Expanded(child: Text('I have read the key facts and agree to the loan terms.', style: LoanStyle.body)),
+                  Expanded(child: Text(acceptLine, style: LoanStyle.body)),
                 ]),
               ),
               const SizedBox(height: 8),
-              if (k.needsEmiStart)
+              if (needsChoice)
                 Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('Choose when your EMIs start to continue.', style: LoanStyle.body)),
-              PrimaryPillButton(label: 'Sign with OTP', loading: _starting, onPressed: _accepted && !k.needsEmiStart && !_choosing ? () => _sign(k) : null),
+              PrimaryPillButton(label: 'Sign with OTP', loading: _starting, onPressed: _accepted && !needsChoice && !_choosing ? () => _sign(k) : null),
             ]),
       children: [
         if (k?.signed ?? false) ...[_SignedAgreementPdf(loanId: widget.loanId), const SizedBox(height: 16)],
         if (k != null && !k.signed && k.emiDays.isNotEmpty) ...[
-          EmiStartPicker(days: k.emiDays, selected: k.emiStart, busy: _choosing, onPick: _chooseStart),
+          if (choose)
+            EmiStartPicker(days: k.emiDays, selected: k.emiStart, busy: _choosing, onPick: _chooseStart)
+          else
+            Panel(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Your EMI dates', style: LoanStyle.heading),
+                const SizedBox(height: 4),
+                Text('Your EMIs are due on ${emiDaysText(k.emiDays)}, starting next month.', style: LoanStyle.body),
+              ]),
+            ),
           const SizedBox(height: 16),
         ],
-        AsyncBody<KeyFacts>(value: kfs, onRetry: () => ref.invalidate(keyFactsProvider(widget.loanId)), data: (k) => KeyFactsView(kfs: k)),
+        AsyncBody<KeyFacts>(
+          value: kfs,
+          onRetry: () => ref.invalidate(keyFactsProvider(widget.loanId)),
+          data: (k) => k.sanction.isEmpty
+              ? KeyFactsView(kfs: k) // older server: the short key facts
+              : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if (k.signed) ...[
+                    const Notice(title: 'Signed', message: 'You signed this sanction letter. A copy is kept with your loan.', tone: Tone.positive, icon: LucideIcons.badgeCheck),
+                    const SizedBox(height: 16),
+                  ],
+                  SanctionLetterView(blocks: k.sanction),
+                ]),
+        ),
       ],
     );
   }
@@ -495,7 +529,7 @@ class EmiStartPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final sorted = [...days]..sort();
     final first = ordinalDay(sorted.first);
-    final dates = sorted.length == 1 ? 'the $first of every month' : 'the ${ordinalDay(sorted[0])} and ${ordinalDay(sorted[1])} of every month';
+    final dates = emiDaysText(days);
     final thisMonth = sorted.length == 1
         ? 'First EMI on the $first of the month your money arrives. If it arrives on or after the $first, your EMIs start the next month.'
         : 'First EMI on the next of these dates after your money arrives, in the same month. If both have passed, it is the $first of the next month.';
@@ -543,7 +577,11 @@ class EmiStartPicker extends StatelessWidget {
   }
 }
 
-/// The signed agreement itself (the PDF the server generates and signs after e-sign), not just the key facts.
+/// The acceptance line of the sanction letter template; ticking it is what the OTP then signs.
+const acceptLine = 'I have read and understood the Key Fact Statement and Sanction Letter issued by the Lender with respect to my loan application and accept the same.';
+
+/// The signed sanction letter itself (the PDF the server generates after e-sign). Loans signed before the sanction
+/// letter have a "Loan Agreement" PDF instead.
 class _SignedAgreementPdf extends ConsumerWidget {
   const _SignedAgreementPdf({required this.loanId});
   final String loanId;
@@ -551,7 +589,7 @@ class _SignedAgreementPdf extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final docs = ref.watch(loanDocumentsProvider(loanId));
-    final agreement = docs.asData?.value.where((d) => d.type == 'agreement').firstOrNull;
+    final agreement = docs.asData?.value.where((d) => const {'sanction_letter', 'agreement'}.contains(d.type)).firstOrNull;
     final ready = agreement?.canOpen ?? false;
     return Panel(
       child: Row(children: [
@@ -559,7 +597,7 @@ class _SignedAgreementPdf extends ConsumerWidget {
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Signed agreement (PDF)', style: LoanStyle.heading),
+            Text('Signed sanction letter (PDF)', style: LoanStyle.heading),
             const SizedBox(height: 2),
             Text(
               docs.hasError
@@ -767,7 +805,7 @@ class _FixFormState extends ConsumerState<_FixForm> {
         ),
         const SizedBox(height: 20),
         if (f.contains('aadhaarNumber')) _field('aadhaarNumber', 'Aadhaar number', keyboard: TextInputType.number, formatters: [digits, LengthLimitingTextInputFormatter(12)]),
-        if (f.contains('panNumber')) _field('panNumber', 'PAN', caps: TextCapitalization.characters, formatters: [alnum, LengthLimitingTextInputFormatter(10)]),
+        if (f.contains('panNumber')) _field('panNumber', 'PAN', caps: TextCapitalization.characters, formatters: [alnum, const UpperCaseFormatter(), LengthLimitingTextInputFormatter(10)]),
         for (final d in _docs) ...[
           DocumentTile(kind: d, fileName: _names[d], uploading: _uploading.contains(d), onTap: _uploading.contains(d) ? null : () => _pick(d)),
           const SizedBox(height: 10),

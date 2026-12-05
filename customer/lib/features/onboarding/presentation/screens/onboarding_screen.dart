@@ -3,9 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/network/api_client.dart';
-import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_text_theme.dart';
 import '../../../../core/widgets/auth_shell.dart';
 import '../../../../core/widgets/primary_pill_button.dart';
 import '../../domain/onboarding_models.dart';
@@ -67,16 +65,6 @@ class OnboardingScreen extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           body,
-          const SizedBox(height: 24),
-          Center(
-            child: TextButton(
-              onPressed: () => ref.read(appSessionProvider.notifier).signOut(),
-              child: Text(
-                'Use a different number',
-                style: AppFont.style(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
-              ),
-            ),
-          ),
         ],
       ),
     );

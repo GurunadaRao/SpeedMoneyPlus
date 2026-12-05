@@ -1,0 +1,14 @@
+<p>Paid to <b>{{borrower}}</b> towards loan {{loanId}} ({{product}}).</p>
+<table class="kv">
+  <tr class="total"><td>Amount paid out</td><td>{{amount}}</td></tr>
+  <tr><td>Paid on</td><td>{{disbursedAt}}</td></tr>
+  <tr><td>Paid to</td><td>{{bank}}</td></tr>
+  <tr><td>Bank reference (UTR)</td><td>{{utr}}</td></tr>
+  <tr><td>Sanctioned loan amount</td><td>{{principal}}</td></tr>
+  <tr><td>Charges deducted</td><td>{{charges}}</td></tr>
+</table>
+{{{chargesTable}}}
+<table class="kv">
+  <tr><td>Total repayable</td><td>{{totalPayable}} in {{instalmentCount}} instalments</td></tr>
+  <tr><td>First instalment due</td><td>{{firstDue}}</td></tr>
+</table>

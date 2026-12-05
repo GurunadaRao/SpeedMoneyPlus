@@ -21,6 +21,5 @@ final loanProvider = FutureProvider.autoDispose.family<AgentLoan, String>((ref, 
 final historyProvider = FutureProvider.autoDispose.family<ContactHistory, String>((ref, id) => ref.watch(fieldRepositoryProvider).history(id));
 final followUpsProvider = FutureProvider.autoDispose<FollowUps>((ref) => ref.watch(fieldRepositoryProvider).followUps());
 final performanceProvider = FutureProvider.autoDispose<Performance>((ref) => ref.watch(performanceRepositoryProvider).performance());
-final conductProvider = FutureProvider.autoDispose<Conduct>((ref) => ref.watch(performanceRepositoryProvider).conduct());
 final handoversProvider = FutureProvider.autoDispose<List<Handover>>((ref) => ref.watch(collectionRepositoryProvider).handovers());
 final agentProfileProvider = FutureProvider.autoDispose<AgentProfile>((ref) => ref.watch(agentAuthRepositoryProvider).me());

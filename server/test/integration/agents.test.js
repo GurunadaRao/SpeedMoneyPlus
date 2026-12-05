@@ -36,7 +36,7 @@ test('agents: accounts, assignment, field access, collections', { skip: !EMU && 
   async function activeLoan() {
     const c = await customer(uniq('ac'));
     const referrer = randomPhone();
-    const { referralId } = expect(await api('POST', '/api/referrals/start', { token: c.token, body: { phone: referrer } }), 201);
+    const { referralId } = expect(await api('POST', '/api/referrals/start', { token: c.token, body: { name: 'Ravi Kumar', phone: referrer } }), 201);
     expect(await api('POST', '/api/referrals/verify', { token: c.token, body: { referralId, otp: '123456' } }), 200);
     const loanId = await L.activeLoan(h, { starter: A, confirmer: B, verifier: A }, c, product.productId, { referralId });
     return { c, loanId, referrer: `+91${referrer}` };
@@ -108,7 +108,11 @@ test('agents: accounts, assignment, field access, collections', { skip: !EMU && 
     expect(await agentLogin(email, PW), 403, 'ACCOUNT_DISABLED');
     expect(await status('active'), 200);
     const tok2 = await signIn(expect(await agentLogin(email, PW), 200).customToken);
-    expect(await api('POST', `/api/admin/agents/${ag.agentId}/password`, { token: A.token, body: { password: 'weak' } }), 422, 'WEAK_PASSWORD');
+    // agent passwords have no strength rules: only 1–128 characters
+    expect(await api('POST', `/api/admin/agents/${ag.agentId}/password`, { token: A.token, body: { password: '' } }), 400, 'VALIDATION_ERROR');
+    expect(await api('POST', `/api/admin/agents/${ag.agentId}/password`, { token: A.token, body: { password: 'agent' } }), 200);
+    expect(await agentLogin(email, 'agent'), 200);
+    expect(await api('POST', '/api/admin/agents', { token: A.token, body: { email: `${uniq('ag')}@loan-test.in`, name: 'Ravi Agent', phone: randomPhone(), password: 'abc' } }), 201, undefined);
     await pastSecond();
     expect(await api('POST', `/api/admin/agents/${ag.agentId}/password`, { token: A.token, body: { password: 'Another-Field-Pass-3' } }), 200);
     expect(await api('GET', '/api/agent/portfolio', { token: tok2 }), 401);
@@ -198,7 +202,7 @@ test('agents: accounts, assignment, field access, collections', { skip: !EMU && 
     assert.deepEqual(c1.carriedForward, { fromN: 1, toN: 2, amountPaise: 116_667 });
     assert.equal(c1.status, 'completed');
     assert.equal(c1.online, null);
-    assert.match(c1.cash.receiptNo, /^RCPT-/);
+    assert.match(c1.cash.receiptNo, /^RC[0-9A-Z]{13}$/);
     let s = await schedule(loanId);
     assert.deepEqual([s[0].duePaise, s[0].paidPaise, s[0].status, s[0].carriedOutPaise], [100_000, 100_000, 'paid', 116_667]);
     assert.deepEqual([s[1].duePaise, s[1].carriedInPaise], [216_667 + 116_667, 116_667]);

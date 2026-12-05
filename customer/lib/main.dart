@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/config/app_config.dart';
 import 'core/config/firebase_emulator.dart';
-import 'core/router/app_router.dart';
+import 'core/router/back_navigation.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/app_toast.dart';
 import 'features/push/data/firebase_push_service.dart';
@@ -32,13 +32,12 @@ class SpeedMoneyCustomerApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final router = ref.watch(appRouterProvider);
     return MaterialApp.router(
       title: AppConfig.appName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       scaffoldMessengerKey: rootMessengerKey,
-      routerConfig: router,
+      routerConfig: ref.watch(appRouterConfigProvider),
       builder: (context, child) => SessionManager(child: child ?? const SizedBox.shrink()),
     );
   }

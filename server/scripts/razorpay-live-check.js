@@ -1,8 +1,8 @@
 // Live check of OUR Razorpay gateway code against Razorpay's TEST API (no money moves in test mode).
 //   npm run razorpay:check          (reads .env + .env.razorpay-test; refuses anything but rzp_test_ keys)
-// What it proves: the keys work, orders are created and match what we asked for, QR codes can be created, payment
+// What it proves: the keys work, orders are created and match what we asked for, QR codes can be created and closed, payment
 // look-ups and refunds fail safely, bad credentials are refused, and our signature checks accept only genuine inputs.
-// What it cannot do: capture a payment (that needs a person at Razorpay checkout / a UPI app) — pay the first EMI on
+// What it cannot do: capture a payment (that needs a person with a UPI app) — pay the first EMI on
 // the phone for that, then `npm run razorpay:check -- --order <order_id>` shows what Razorpay recorded for it.
 const crypto = require('node:crypto');
 const { RazorpayGateway, sign } = require('../src/loans/gateway');
@@ -38,9 +38,16 @@ async function main() {
   const bad = await rejects(() => gw.createOrder({ orderId: 'ord_live_bad', amountPaise: 50 }));
   ok('an amount below ₹1 is refused', bad?.code === 'PAYMENT_PROVIDER_ERROR', bad?.code);
 
-  // 2. UPI QR codes are an optional Razorpay feature. Agents pay by checkout on their phone, so QR is informational only.
-  const qr = await rejects(() => gw.createQr({ qrId: `ord_live_${crypto.randomBytes(6).toString('hex')}`, amountPaise: 150000, closeBy: new Date(Date.now() + 15 * 60e3) }));
-  console.log(`ℹ UPI QR codes: ${qr ? 'NOT enabled on this Razorpay account (not needed: agents use checkout)' : 'enabled'}`);
+  // 2. UPI QR codes: every customer and agent payment is a single-use QR (our own Pay screen), so they must be enabled.
+  let qr = null;
+  const qrErr = await rejects(async () => { qr = await gw.createQr({ qrId: `ord_live_${crypto.randomBytes(6).toString('hex')}`, amountPaise: 150000, closeBy: new Date(Date.now() + 15 * 60e3) }); });
+  ok('UPI QR codes enabled (needed for every online payment)', !qrErr, qrErr ? 'ask Razorpay to enable "QR Codes" on this account' : qr.id);
+  if (qr) {
+    ok('QR has an image to show', /^https:\/\//.test(qr.imageUrl ?? ''));
+    ok('a new QR has no payments', (await gw.fetchQrPayments(qr.id)).length === 0);
+    const closeErr = await rejects(() => gw.closeQr(qr.id));
+    ok('QR can be closed (cancel)', !closeErr, closeErr?.code);
+  }
 
   // 3. look-ups and refunds fail safely
   ok('unknown payment id → null (not an error)', (await gw.fetchPayment('pay_doesnotexist0001')) === null);

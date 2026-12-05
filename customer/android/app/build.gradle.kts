@@ -54,6 +54,8 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // Phone Number Hint (Google Identity Services) + Google account chooser: see IdentityHints.kt.
+    implementation("com.google.android.gms:play-services-auth:21.3.0")
 }
 
 // Never ship a secret inside the app: the app's .env is bundled as a Flutter asset, so anyone can read it from the APK.

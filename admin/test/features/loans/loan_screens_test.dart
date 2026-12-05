@@ -5,6 +5,8 @@ import 'package:admin/features/loans/domain/loan_models.dart';
 import 'package:admin/features/loans/presentation/loans_providers.dart';
 import 'package:admin/features/loans/presentation/screens/loan_detail_screen.dart';
 import 'package:admin/features/loans/presentation/screens/loans_queue_screen.dart';
+import 'package:admin/features/notary/data/notary_repository.dart';
+import 'package:admin/features/notary/domain/notary_models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -15,6 +17,9 @@ import '../../support/viewport.dart';
 
 const _ready = {'documentsSubmitted': true, 'kycVerified': true, 'bankSubmitted': true, 'bankVerified': true, 'agreementSigned': true};
 
+/// What the file picker returns in these tests (a payment screenshot).
+const _screenshot = NotaryFile(name: 'transfer.png', bytes: [1, 2, 3, 4]);
+
 Future<void> _pumpDetail(WidgetTester tester, FakeLoansRepository repo, AdminProfile me) async {
   applyViewport(tester, const Size(900, 4000));
   await tester.pumpWidget(const SizedBox()); // tear down any previous scope so provider overrides apply afresh
@@ -22,6 +27,7 @@ Future<void> _pumpDetail(WidgetTester tester, FakeLoansRepository repo, AdminPro
     overrides: [
       loansRepositoryProvider.overrideWithValue(repo),
       adminProfileProvider.overrideWith((ref) async => me),
+      notaryFilePickerProvider.overrideWithValue(() async => _screenshot),
     ],
     // The console shell supplies the Scaffold in the app; a test supplies its own.
     child: const MaterialApp(home: Scaffold(body: LoanDetailScreen(loanId: 'ln_aaaaaaaaaaaaaaaaaaaaaaaa'))),
@@ -175,10 +181,43 @@ void main() {
       await tester.tap(_button('Confirm payout').last);
       await tester.pumpAndSettle();
       expect(find.text('UTR must be 8–30 letters or digits.'), findsOneWidget);
+      expect(find.text('Add a screenshot of the transfer as proof.'), findsOneWidget);
       await tester.enterText(find.widgetWithText(TextField, 'Bank UTR'), 'hdfcr512345678');
       await tester.tap(_button('Confirm payout').last);
       await tester.pumpAndSettle();
-      expect(repo.calls, contains('confirmPayout:HDFCR512345678:945000'));
+      expect(repo.calls.where((c) => c.startsWith('confirmPayout')), isEmpty, reason: 'no payout without proof');
+
+      await tester.tap(find.text('Add payment screenshot (JPG, PNG, PDF)'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('transfer.png'), findsOneWidget);
+      await tester.tap(_button('Confirm payout').last);
+      await tester.pumpAndSettle();
+      expect(repo.calls, containsAllInOrder(['uploadProof:image/png:4', 'confirmPayout:HDFCR512345678:945000:payout/ref']));
+    });
+
+    testWidgets('payout proof: added later on a loan paid out without it; viewable once there', (tester) async {
+      Map<String, Object?> paidOut([Map<String, Object?>? proof]) =>
+          {'startedBy': 'adm_a', 'confirmedBy': 'adm_b', 'utr': 'HDFCR512345678', 'disbursedAt': '2026-12-03T05:00:00.000Z', 'amountPaise': 945000, 'proof': ?proof};
+      final summary = {'outstandingPaise': 1300000, 'paidPaise': 0, 'nextDueDate': '2027-01-10', 'overdue': false};
+
+      final repo = FakeLoansRepository(initial: buildDetail(status: 'ACTIVE', checklist: _ready, bank: bankJson, summary: summary, disbursement: paidOut()));
+      await _pumpDetail(tester, repo, adminA);
+      await _stage(tester, 'e-Sign & Payout');
+      expect(find.text('Payout proof: not added yet'), findsOneWidget);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Add payout proof'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Add proof'));
+      await tester.pumpAndSettle();
+      expect(repo.calls, containsAllInOrder(['uploadProof:image/png:4', 'attachProof:payout/ref']));
+
+      final withProof = FakeLoansRepository(initial: buildDetail(status: 'ACTIVE', checklist: _ready, bank: bankJson, summary: summary, disbursement: paidOut({'mime': 'application/pdf', 'uploadedAt': '2026-12-03T05:00:00.000Z'})));
+      await _pumpDetail(tester, withProof, underwriter);
+      await _stage(tester, 'e-Sign & Payout');
+      expect(find.text('Add payout proof'), findsNothing);
+      expect(find.text('Payout proof (visible to the customer)'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'View'));
+      await tester.pumpAndSettle();
+      expect(withProof.calls, contains('proofLink'));
     });
 
     testWidgets('recording a payment validates the amount against what is owed', (tester) async {

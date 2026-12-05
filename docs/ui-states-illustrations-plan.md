@@ -1,105 +1,118 @@
-# SpeedMoney — UI States & Illustrations Action Plan
+# SpeedMoney — Revised UI State PNG Illustrations Action Plan
 
-This document defines the standardized UI state taxonomy, the downloaded free illustration pack, a codebase audit across all three Flutter apps (`customer`, `agent`, `admin`), and a phased implementation plan aligned with `AGENTS.md` (SOLID, `flutter_riverpod`, `go_router`, `package:material_ui/material_ui.dart`).
-
----
-
-## 1. Fintech UI State Taxonomy
-
-In a lending platform, blank screens or generic errors create immediate user anxiety. Every non-happy-path state across `customer`, `agent`, and `admin` must map to one of the following **12 canonical UI states**:
-
-| State ID | Category | When It Appears | Fintech UX Copy Rule | Primary Action |
-|---|---|---|---|---|
-| `empty` | Zero Data | No loans, no repayments, no handovers, no assigned portfolio | Explain what will appear here and how to start | Contextual CTA (e.g., *Explore Loan Products*) |
-| `noResults` | Filtered Empty | Search query or status filter returns 0 matches | Echo the active filter; never imply data was lost | *Clear Filters* / *Reset Search* |
-| `notFound` | 404 / Broken Link | Unknown GoRouter route, expired deep link, deleted loan/receipt ID | Keep app shell/chrome intact; avoid technical "404" jargon | *Go to Dashboard* |
-| `offline` | Connectivity | No network / `SocketException` / timeout | Reassure that saved data/funds are safe; disable unsafe mutations | *Retry Connection* |
-| `serverError` | API / 5xx Failure | Unexpected backend error or `5xx` response | Calm, non-alarming copy; avoid raw stack traces or codes | *Try Again* + *Contact Support* |
-| `accessDenied` | 403 / AuthZ | Role mismatch, suspended account, expired/revoked session | Explain clearly without leaking internal security rules | *Sign In Again* / *Go Back* |
-| `pendingReview` | Workflow Wait | Underwriting in review, KYC verification pending, handover awaiting approval | Set clear expectations on next steps and SLA | *View Status* / *Refresh* |
-| `confirmed` | Success | Loan disbursed, payment settled, onboarding completed, handover accepted | Confirm reference ID / amount and next milestone | *Continue* / *View Receipt* |
-| `maintenance` | Feature / System | Scheduled maintenance window or temporarily disabled feature flag | State expected availability window if known | *Check Again* |
-| `emptyInbox` | Notifications | Zero notifications or unread messages | Confirm account is up to date | *Back to Home* |
-| `emptyDocuments` | Documents / KYC | No generated statements, agreements, receipts, or uploaded KYC docs | Explain when documents are generated | *Apply / Upload* or *Refresh* |
-| `emptySupport` | Support / Grievances | No open complaints or support tickets | Reassure support availability | *Raise a Complaint* |
+**Scope:** `customer/`, `agent/`, and `admin/` (reflecting the latest screen removals and `admin/lib/core/ui/app_state_view.dart`).
 
 ---
 
-## 2. Downloaded Illustration Pack (unDraw — Free Open License)
+## 1. Repository Audit: Current PNGs & State Widgets
 
-All 12 SVG illustrations have been downloaded from **unDraw** (`balazser/undraw-svg-collection`, open-source unDraw license — free for commercial use without attribution) into `docs/assets/illustrations/states/` and pre-tinted from unDraw's default `#6c63ff` to SpeedMoney's primary emerald `#00B074` (with CSS `var(...)` stripped so they render cleanly in `flutter_svg`).
+### 1.1 Existing PNG Assets
+- **`customer/assets/images/illustrations/`**: Contains only auth/onboarding (`register_mobile.png`, `register_otp.png`, `register_identity.png`, `register_biometric.png`, `register_security.png`) and product/home assets (`product_art_1..4.png`, `product_badge_1..4.png`, `autopay_phone.png`, `reference_people.png`).
+- **`agent/assets/images/`** & **`admin/assets/images/`**: Contain only app icons and brand logos (`app_icon.png`, `app_logo.png`, `admin_logo.png`, `LOGO.png`).
+- **Gap**: **0 null/empty/error/404/offline state PNGs** are currently placed in any of the three apps (`docs/assets/illustrations/states/` only holds the earlier SVG drafts).
 
-| State ID | File | Size |
-|---|---|---|
-| `empty` | [empty.svg](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/docs/assets/illustrations/states/empty.svg) | 21.6 KB |
-| `noResults` | [no-data.svg](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/docs/assets/illustrations/states/no-data.svg) | 2.7 KB |
-| `notFound` | [page-not-found.svg](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/docs/assets/illustrations/states/page-not-found.svg) | 23.7 KB |
-| `serverError` | [server-down.svg](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/docs/assets/illustrations/states/server-down.svg) | 6.8 KB |
-| `offline` | [going-offline.svg](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/docs/assets/illustrations/states/going-offline.svg) | 3.3 KB |
-| `accessDenied` | [access-denied.svg](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/docs/assets/illustrations/states/access-denied.svg) | 11.5 KB |
-| `pendingReview` | [pending-approval.svg](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/docs/assets/illustrations/states/pending-approval.svg) | 9.0 KB |
-| `confirmed` | [confirmed.svg](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/docs/assets/illustrations/states/confirmed.svg) | 3.3 KB |
-| `maintenance` | [maintenance.svg](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/docs/assets/illustrations/states/maintenance.svg) | 9.4 KB |
-| `emptyInbox` | [notify.svg](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/docs/assets/illustrations/states/notify.svg) | 4.1 KB |
-| `emptyDocuments` | [documents.svg](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/docs/assets/illustrations/states/documents.svg) | 9.8 KB |
-| `emptySupport` | [active-support.svg](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/docs/assets/illustrations/states/active-support.svg) | 11.9 KB |
+### 1.2 Current State-Handling Architecture
+| App | Existing State Widget | Current Rendering | Key Gaps |
+|---|---|---|---|
+| **`admin/`** | `AppStateView` ([app_state_view.dart](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/admin/lib/core/ui/app_state_view.dart)), `AppEmptyState` / `AppErrorState` ([app_empty_state.dart](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/admin/lib/core/ui/app_empty_state.dart)) | Icon-only (`AppStateKind { empty, error, offline, notFound }`) | No PNG illustration slot; no `noResults` / `emptyInbox` / `accessDenied` kinds; no `GoRouter` `errorBuilder` (404). |
+| **`customer/`** | `EmptyState` & `AsyncBody` ([loan_ui.dart](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/customer/lib/features/loans/presentation/widgets/loan_ui.dart#L366-L405)) | Icon-only; all `AsyncBody` errors map to `LucideIcons.wifiOff` | No PNG support; no `offline` vs `serverError` split; no `GoRouter` `errorBuilder` (404). *(Note: `RewardsScreen`, `help_screens.dart`, and `privacy_screens.dart` were removed.)* |
+| **`agent/`** | `EmptyState(String message)` & `AsyncBody` ([agent_ui.dart](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/agent/lib/core/ui/agent_ui.dart#L205-L240)) | Plain text-only `EmptyState`; raw `errorText` + `TextButton` | No illustration or icon; no `offline` vs `serverError` split; no `GoRouter` `errorBuilder` (404). |
 
 ---
 
-## 3. Current Codebase Audit (3 Apps)
+## 2. Target PNG Asset Pack (`assets/images/states/`)
 
-| App | Current State Widgets | Gaps Found |
-|---|---|---|
-| **`customer/`** | `EmptyState` in [loan_ui.dart](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/customer/lib/features/loans/presentation/widgets/loan_ui.dart#L385-L386) (icon-only, no illustration); used in `inbox_screens.dart`, `loan_screens.dart`, `apply_screen.dart`, `statement_screen.dart`, `help_screens.dart`, `onboarding_screen.dart` | No `flutter_svg` dependency; icon-only `EmptyState`; no `GoRouter` `errorBuilder` (404 page); no distinction between `offline` vs `serverError` vs `noResults`. |
-| **`agent/`** | `EmptyState(String message)` in [agent_ui.dart](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/agent/lib/core/ui/agent_ui.dart#L83-L84) (text-only); used in `home_screen.dart`, `loan_screens.dart`, `account_screens.dart` | Text-only `EmptyState` (no icon, no illustration, no retry/CTA); no `GoRouter` `errorBuilder` (404 page); `errorText(e)` is raw text without recovery action. |
-| **`admin/`** | `errorText(e)` in [async_view.dart](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/admin/lib/core/widgets/async_view.dart#L7) | No unified illustrated `EmptyState` or `AppStateView` widget; no `GoRouter` `errorBuilder` (404 page) for invalid entity/loan/user deep links. |
+Place the generated transparent-background PNGs in `assets/images/states/` in **each** app (`customer/`, `agent/`, `admin/`) and declare `- assets/images/states/` in each `pubspec.yaml`.
+
+| State Key | File Name | Used For | Target Dimensions / Size |
+|---|---|---|---|
+| `empty` | `state_empty.png` | Zero-data lists (no loans, no products, no handovers, no requests) | 360×360 px (`<= 50 KB`) |
+| `noResults` | `state_no_results.png` | Search/filter returned 0 matches | 360×360 px (`<= 50 KB`) |
+| `notFound` | `state_404.png` | `GoRouter` `errorBuilder` (404), missing product/loan/customer ID | 360×360 px (`<= 50 KB`) |
+| `offline` | `state_offline.png` | Network unreachable / timeout (`status == 0` / `NETWORK`) | 360×360 px (`<= 50 KB`) |
+| `serverError` | `state_error.png` | `5xx` / unexpected API failure | 360×360 px (`<= 50 KB`) |
+| `accessDenied` | `state_access_denied.png` | `403` / suspended / unauthorized action | 360×360 px (`<= 50 KB`) |
+| `emptyInbox` | `state_empty_inbox.png` | Notifications inbox empty | 360×360 px (`<= 50 KB`) |
+| `emptyDocuments` | `state_empty_docs.png` | Statements, loan documents, notary docs, visit history empty | 360×360 px (`<= 50 KB`) |
+| `confirmed` | `state_success.png` | Nothing due today / all collections settled / task complete | 360×360 px (`<= 50 KB`) |
 
 ---
 
-## 4. Phased Implementation Action Plan
+## 3. Low-Latency & Zero-Highlight Rendering Standard
 
-### Phase 1 — Asset & Dependency Setup (All 3 Apps)
-1. Copy `docs/assets/illustrations/states/*.svg` into each app's asset bundle:
-   - `customer/assets/images/states/`
-   - `agent/assets/images/states/`
-   - `admin/assets/images/states/`
-2. Add `flutter_svg` to `dependencies` and register `assets/images/states/` in `pubspec.yaml` for `customer/`, `agent/`, and `admin/`.
-3. Run `flutter pub get` in all three apps.
+Every state illustration widget across all 3 apps must follow these rules:
 
-### Phase 2 — Shared UI State Contract (SOLID / OCP)
-Create a single-responsibility `AppStateView` widget (and `AppStateKind` enum) in each app's `core/widgets/` (or `core/ui/`):
-- **Enum `AppStateKind`** maps each of the 12 states to its SVG asset path and fallback `IconData` (no `if/else` chains in screens — OCP via enum/map).
-- **Widget `AppStateView`** (`StatelessWidget`):
-  - Renders `RepaintBoundary` → `SvgPicture.asset(..., height: compact ? 110 : 150)` with graceful `placeholderBuilder` / fallback icon.
-  - Displays `title`, reassuring `message`, optional primary `FilledButton` / `PrimaryPillButton` CTA, and optional secondary `TextButton` (e.g., *Contact Support* or *Go to Dashboard*).
-  - Supports `compact: true` for inline cards/panels and full-screen layout for 404/offline/error views.
-  - Keep existing `EmptyState` constructors working as thin wrappers around `AppStateView` during migration so no existing callers or tests break.
+1. **Zero-Latency Display**:
+   - **Pre-warm at startup**: In each app's `SplashScreen` (`initState` → `addPostFrameCallback`), call `precacheImage(AssetImage(path), context)` for the core state PNGs (`state_empty.png`, `state_offline.png`, `state_error.png`, `state_404.png`). When any screen transitions to an empty or error state, the bitmap is already decoded in Flutter's `ImageCache` (**0 ms decode delay**).
+   - **Bounded decode size**: Pass `cacheWidth: (displaySize * MediaQuery.devicePixelRatioOf(context)).round()` (capped at `512`) to `Image.asset(...)` to prevent oversized GPU texture uploads.
+   - **No network/spinner wrapper**: Local PNGs render synchronously once cached; use `gaplessPlayback: true` so state switches never flicker a blank frame.
+   - **Raster isolation**: Wrap `Image.asset` in `RepaintBoundary` and use `filterQuality: FilterQuality.medium`.
+2. **Zero Highlight / Zero Ripple / Clean Blending**:
+   - **Non-interactive image**: Never wrap the PNG in `InkWell`, `GestureDetector`, `InkResponse`, or `Material` with tap handlers. Only the CTA button below the text is tappable.
+   - **No focus/selection highlight**: Wrap the decorative illustration in `ExcludeFocus(child: ...)` so keyboard/tab focus or `SelectionArea` never draws a highlight box around the PNG.
+   - **Transparent PNGs**: Export PNGs with alpha transparency so they sit cleanly on `AppColors.background` / `surface` without a mismatched rectangular background box.
+   - **Fixed-height slot**: Reserve `SizedBox(height: compact ? 104 : 148)` around the image with an `errorBuilder` falling back to the semantic `Icon` so missing assets never cause layout shifts.
 
-### Phase 3 — Per-App Integration
+---
 
-#### A. `customer/`
-1. **`GoRouter` 404 Handler** ([app_router.dart](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/customer/lib/core/router/app_router.dart)): Add `errorBuilder` rendering `AppStateView(kind: AppStateKind.notFound, ...)` with a *Go to Dashboard* CTA.
-2. **Error / Offline Mapping**: In `AsyncBody` ([loan_ui.dart](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/customer/lib/features/loans/presentation/widgets/loan_ui.dart)) and `onboarding_screen.dart`, map `ApiException(status: 0, code: 'NETWORK')` to `AppStateKind.offline` (`going-offline.svg`) and other errors to `AppStateKind.serverError` (`server-down.svg`).
-3. **Domain-Specific Empty States**:
-   - `inbox_screens.dart`: Notifications → `emptyInbox`, Documents → `emptyDocuments`, Rewards → `empty`.
-   - `loan_screens.dart` & `statement_screen.dart`: No loans / nothing to repay / empty statement → `empty` / `emptyDocuments`.
-   - `help_screens.dart`: No complaints → `emptySupport`, thread load error → `offline` / `serverError`.
+## 4. Screen-by-Screen Mapping Across All 3 Apps
 
-#### B. `agent/`
-1. **`GoRouter` 404 Handler** ([app_router.dart](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/agent/lib/core/router/app_router.dart)): Add `errorBuilder` with `AppStateKind.notFound`.
-2. **Upgrade `EmptyState` in [agent_ui.dart](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/agent/lib/core/ui/agent_ui.dart)**: Replace plain text with `AppStateView` supporting optional `AppStateKind` and `onRetry`.
-3. **Wire Screens**:
-   - `home_screen.dart`: Nothing due today → `confirmed` or `empty` with positive copy.
-   - `loan_screens.dart`: No assigned loans → `empty`; no visits logged → `emptyDocuments`.
-   - `account_screens.dart`: No handovers → `empty`.
-   - `collect_screen.dart`: QR load error → `serverError` (compact) with *Tap to Retry*.
+### 4.1 Customer App (`customer/`)
+1. **Router 404** ([app_router.dart](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/customer/lib/core/router/app_router.dart)): Add `errorBuilder` → `AppStateView.notFound` (`state_404.png`, CTA: *Go to Dashboard*).
+2. **Shared `AsyncBody` & `EmptyState`** ([loan_ui.dart](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/customer/lib/features/loans/presentation/widgets/loan_ui.dart)):
+   - Map `ApiException` with `status == 0` / `code == 'NETWORK'` → `state_offline.png`; other errors → `state_error.png`.
+   - Upgrade `EmptyState` to accept `stateKind` (`state_empty.png` default) and render the low-latency PNG above `title` + `message`.
+3. **Screen-by-Screen**:
+   - `CustomerDashboardScreen` / `LoanProductsGrid`: Empty products → `state_empty.png` (compact).
+   - `ProductsScreen` (`loan_screens.dart`): No products → `state_empty.png`.
+   - `LoansScreen` (`loan_screens.dart`): No loans → `state_empty.png` (CTA: *Apply for a Loan*).
+   - `RepaymentsScreen` (`loan_screens.dart`): Nothing to repay → `state_empty.png`.
+   - `ApplyScreen` (`apply_screen.dart`): Product unavailable / blocked → `state_empty.png` / `state_access_denied.png`.
+   - `StatementScreen` (`statement_screen.dart`): Nothing yet → `state_empty_docs.png`.
+   - `NotificationsScreen` (`inbox_screens.dart`): No notifications → `state_empty_inbox.png`.
+   - `LoanDocumentsScreen` (`inbox_screens.dart`): No documents → `state_empty_docs.png`.
+   - `OnboardingScreen` (`onboarding_screen.dart`): Load error → `state_offline.png` / `state_error.png`.
 
-#### C. `admin/`
-1. **`GoRouter` 404 Handler** ([app_router.dart](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/admin/lib/core/router/app_router.dart)): Add `errorBuilder` with `AppStateKind.notFound` for invalid `/loans/:id`, `/users/:id`, or `/agents/:id` URLs.
-2. **Upgrade `async_view.dart`** ([async_view.dart](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/admin/lib/core/widgets/async_view.dart)): Render `AppStateView(kind: AppStateKind.offline / serverError)` with a *Retry* button instead of raw error text.
-3. **Queue & Table Empty States**: Add `AppStateKind.noResults` (*Clear Filters*) for filtered underwriting/disbursement/user tables and `AppStateKind.empty` for empty queues.
+### 4.2 Agent App (`agent/`)
+1. **Router 404** ([app_router.dart](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/agent/lib/core/router/app_router.dart)): Add `errorBuilder` → `AppStateView.notFound` (`state_404.png`, CTA: *Go to Home*).
+2. **Shared `EmptyState` & `AsyncBody`** ([agent_ui.dart](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/agent/lib/core/ui/agent_ui.dart)):
+   - Replace text-only `EmptyState` with illustrated `AppStateView` (preserving `EmptyState(String message)` compatibility).
+   - Upgrade `AsyncBody` error branch to distinguish `offline` (`state_offline.png`) vs `serverError` (`state_error.png`) with a *Try again* button.
+3. **Screen-by-Screen**:
+   - `HomeScreen` (`home_screen.dart`): Follow-ups empty → `state_success.png` (compact: *"Nothing is due. Nice work."*).
+   - `FollowUpsScreen` (`home_screen.dart`): Empty → `state_success.png`.
+   - `LoansScreen` (`loan_screens.dart`): No assigned loans → `state_empty.png`.
+   - `HistoryScreen` (`loan_screens.dart`): No visits logged → `state_empty_docs.png` (compact).
+   - `CollectScreen` (`collect_screen.dart`): Nothing left to collect → `state_success.png`; QR load failure → `state_error.png` (compact).
+   - `HandoversScreen` (`account_screens.dart`): No handovers yet → `state_empty.png`.
 
-### Phase 4 — Verification
-1. Run `flutter analyze` and `flutter test` across `customer/`, `agent/`, and `admin/` (per `AGENTS.md`).
-2. Add widget tests for `AppStateView` (verifying SVG asset resolution, primary/secondary CTA callbacks, `compact` mode, and `GoRouter` `errorBuilder` 404 rendering).
-3. Verify visual rendering at `320px` mobile width, `1280px` desktop width, and `1.5x` accessibility `textScaler` to ensure zero overflow.
+### 4.3 Admin App (`admin/`)
+1. **Router 404 & Missing Entity** ([app_router.dart](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/admin/lib/core/router/app_router.dart)):
+   - Add `GoRouter.errorBuilder` → `AppStateView.notFound` (`state_404.png`).
+   - Update `_ProductEditPage` `"That product was not found."` to `AppStateView.notFound`.
+2. **Upgrade `AppStateView`** ([app_state_view.dart](file:///c:/Users/gurun/Documents/PROJECTS/active/speedmoney/admin/lib/core/ui/app_state_view.dart)):
+   - Extend `AppStateKind` with `noResults`, `emptyInbox`, `emptyDocuments`, `accessDenied`.
+   - Render the corresponding PNG (`136px` height, `gaplessPlayback: true`, `cacheWidth`, `ExcludeFocus`, `RepaintBoundary`) with `Icon(icon)` as `errorBuilder` fallback.
+3. **Active Admin Screens** *(note: `Customer service`, `Money corrections`, `Risk & finance`, `Two-factor Sign-in`, and `Staff Security` were removed from the drawer in `feature_nav.dart`)*:
+   - `OverviewScreen`: Work queue/repayments load errors → `AppStateView.error` / `offline`.
+   - `NotificationsScreen`: Empty → `state_empty_inbox.png`.
+   - `LoansQueueScreen`: Empty queue → `state_empty.png`; filtered empty → `state_no_results.png`.
+   - `CustomersScreen`: No customers match → `state_no_results.png`.
+   - `ProfileRequestsScreen`: No requests → `state_empty.png`.
+   - `ProductsScreen` & `ChargesScreen`: Empty → `state_empty.png`.
+   - `AgentsScreen` & `HandoversScreen`: Empty → `state_empty.png`.
+   - `AgentPerformanceScreen`: `"Choose an agent."` prompt → `state_empty.png` (compact).
+   - `BannersScreen`: Empty → `state_empty.png`.
+   - `AuditScreen`: No matching events → `state_no_results.png`.
+   - `NotarySection` (`loan_detail_screen.dart`): No notary docs → `state_empty_docs.png` (compact).
+
+---
+
+## 5. Implementation Phases & Verification
+
+1. **Phase 1 — Asset Placement**: Copy/generate the 9 transparent PNGs into `customer/assets/images/states/`, `agent/assets/images/states/`, and `admin/assets/images/states/`, and declare `- assets/images/states/` in all three `pubspec.yaml` files.
+2. **Phase 2 — Precache & Core Widget**: Add `StateImagePreloader` (`precacheImage` in `SplashScreen`) and update/create `AppStateView` in all 3 apps with `gaplessPlayback: true`, `cacheWidth`, `RepaintBoundary`, and `ExcludeFocus`.
+3. **Phase 3 — Screen & Router Wiring**: Wire `GoRouter.errorBuilder` (404), `AsyncBody` (`offline` vs `serverError`), and screen-level empty/filtered states per Section 4.
+4. **Phase 4 — Verification**:
+   - Run `flutter analyze` (`No issues found!`) and `flutter test` (`All tests passed!`) in `customer/`, `agent/`, and `admin/`.
+   - Add widget tests verifying: (a) each `AppStateKind` resolves its PNG asset path, (b) `errorBuilder` falls back to `Icon` cleanly, (c) no `InkWell`/`Material` highlight wraps the image, and (d) zero overflow at `320px` width and `1.5x` `textScaler`.

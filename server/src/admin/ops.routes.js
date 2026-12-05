@@ -3,6 +3,7 @@
 const router = require('express').Router();
 const { requirePermission: need } = require('../security/permissions');
 const insights = require('../insights/insights.service');
+const analytics = require('../insights/analytics.service');
 const ops = require('../ops/ops.service');
 const jobs = require('../jobs');
 const { param } = require('../loans/common');
@@ -36,6 +37,7 @@ router.get('/notary/:docId/url', need('notary.manage'), async (req, res) => res.
 router.post('/notary/:docId/remove', need('notary.manage'), async (req, res) => res.json(await notary.remove(req.user.uid, req.params.docId, req.body)));
 router.get('/analytics/kpis', need('reports.read'), async (_req, res) => res.json(await insights.kpis()));
 router.get('/analytics/collections', need('reports.read'), async (req, res) => res.json(await insights.collectionsSeries(req.query)));
+router.get('/analytics/overview', need('reports.read'), async (req, res) => res.json(await analytics.overview(req.query)));
 
 // audit trail (searchable; ?format=csv downloads it)
 router.get('/audit', need('audit.read'), async (req, res) => {

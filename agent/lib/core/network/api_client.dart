@@ -40,7 +40,6 @@ class ApiException implements Exception {
     'INVALID_PROMISE_DATE': 'A promise must fall within the next 30 days.',
     'INVALID_FOLLOW_UP': 'Follow up within the next 60 days.',
     'EXCEEDS_CASH_IN_HAND': 'That is more than the cash you are holding.',
-    'CONDUCT_VERSION_MISMATCH': 'The guidelines changed. Reload and read the latest version.',
     'PAYMENT_FAILED': 'The payment did not go through. Tap Open payment again to retry.',
     'PAYMENT_PROVIDER_UNAVAILABLE': 'Online payment is temporarily unavailable.',
     'PAYMENT_PROVIDER_ERROR': 'Online payment is temporarily unavailable.',
@@ -134,7 +133,7 @@ final apiClientProvider = Provider<ApiClient>((ref) {
   var signingOut = false; // several requests can fail with 401 together: sign out once
   return ApiClient(
     client: ref.watch(httpClientProvider),
-    baseUrl: AppConfig.backendApiUrl,
+    baseUrl: AppConfig.backendOrigin,
     tokenProvider: () async => firebaseAuth.currentUser?.getIdToken(),
     onUnauthenticated: () {
       if (signingOut) return;

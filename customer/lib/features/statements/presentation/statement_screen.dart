@@ -8,6 +8,7 @@ import '../../../core/format/money.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/app_state_view.dart';
 import '../../loans/presentation/widgets/loan_ui.dart';
 import '../data/statement_api_repository.dart';
 import '../domain/statement_models.dart';
@@ -46,7 +47,7 @@ class StatementScreen extends ConsumerWidget {
             ),
             const SectionLabel('Transactions'),
             if (s.lines.isEmpty)
-              const EmptyState(icon: LucideIcons.receipt, title: 'Nothing yet', message: 'Your statement fills in once your loan is paid out.')
+              const EmptyState(icon: LucideIcons.receipt, kind: AppStateKind.emptyDocuments, title: 'Nothing yet', message: 'Your statement fills in once your loan is paid out.')
             else
               Panel(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

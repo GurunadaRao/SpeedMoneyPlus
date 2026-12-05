@@ -8,6 +8,15 @@ import 'admin_nav.dart';
 /// sections, hides entries whose `permission` the signed-in role lacks, and drops sections left empty.
 /// To add a feature: add its entries here, its titles/details below, and its routes in `feature_routes.dart`.
 final List<NavSection> featureNavSections = [
+  NavSection('Insights', [
+    NavEntry(
+      icon: LucideIcons.chartColumn,
+      label: 'Analytics',
+      route: AppRoutes.analytics,
+      isSelected: (r) => r == AppRoutes.analytics,
+      permission: AdminPermission.reportsRead,
+    ),
+  ]),
   NavSection('Customers', [
     NavEntry(
       icon: LucideIcons.users,
@@ -88,6 +97,7 @@ const Map<String, String> featureTitles = {
   AppRoutes.security: 'Two-factor Sign-in',
   AppRoutes.staffSecurity: 'Staff Security',
   AppRoutes.agentPerformance: 'Agent Performance',
+  AppRoutes.analytics: 'Analytics',
   AppRoutes.agents: 'Agents & Customer Allocation',
   AppRoutes.agentCreate: 'Create Field Agent',
   AppRoutes.handovers: 'Cash Handovers',

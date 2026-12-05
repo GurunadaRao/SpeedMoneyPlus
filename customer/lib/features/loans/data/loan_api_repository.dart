@@ -27,7 +27,8 @@ class LoanApiRepository implements LoanRepository {
   }
 
   @override
-  Future<String> startReferral(String phone) async => (await _api.post('/api/referrals/start', body: {'phone': phone}))['referralId'] as String;
+  Future<String> startReferral(String phone, {required String name}) async =>
+      (await _api.post('/api/referrals/start', body: {'phone': phone, 'name': name}))['referralId'] as String;
 
   @override
   Future<void> resendReferral(String referralId) => _api.post('/api/referrals/resend', body: {'referralId': referralId});
@@ -73,9 +74,6 @@ class LoanApiRepository implements LoanRepository {
   Future<List<TimelineEvent>> timeline(String loanId) async => _list(await _api.get('/api/loans/$loanId/timeline'), 'events')
       .map((e) => TimelineEvent(type: e['type'] as String? ?? '', title: e['title'] as String? ?? '', at: DateTime.tryParse(e['at'] as String? ?? '')?.toLocal() ?? DateTime(1970)))
       .toList();
-
-  @override
-  Future<Loan> cancel(String loanId) async => Loan.fromJson(await _api.post('/api/loans/$loanId/cancel'));
 
   @override
   Future<String> uploadDocument(String loanId, DocKind kind, PickedDocument file) async {
@@ -130,6 +128,12 @@ class LoanApiRepository implements LoanRepository {
 
   @override
   Future<RepaymentSchedule> schedule(String loanId) async => RepaymentSchedule.fromJson(await _api.get('/api/loans/$loanId/schedule'));
+
+  @override
+  Future<({Uri url, String mime})> payoutProof(String loanId) async {
+    final res = await _api.get('/api/loans/$loanId/disbursement/proof');
+    return (url: Uri.parse(res['url'] as String), mime: res['mime'] as String? ?? '');
+  }
 
   @override
   Future<List<LoanPayment>> payments(String loanId) async => _list(await _api.get('/api/loans/$loanId/payments'), 'payments').map(LoanPayment.fromJson).toList();

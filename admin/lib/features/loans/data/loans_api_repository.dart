@@ -1,6 +1,9 @@
 import 'dart:math';
 
+import 'package:http/http.dart' as http;
+
 import '../../../core/network/api_client.dart';
+import '../../../core/network/signed_upload.dart';
 import '../domain/loan_models.dart';
 import '../domain/loans_repository.dart';
 
@@ -12,9 +15,12 @@ String newIdempotencyKey() {
 
 /// `/api/admin/*` over HTTP. Maps responses to models; never interprets business rules.
 class LoansApiRepository implements LoansRepository {
-  LoansApiRepository(this._api);
+  LoansApiRepository(this._api, [http.Client? httpClient]) : _http = httpClient ?? http.Client();
 
   final ApiClient _api;
+
+  /// Plain client for signed uploads (no base URL, no auth header).
+  final http.Client _http;
 
   static const _base = '/api/admin/loans';
 
@@ -60,9 +66,29 @@ class LoansApiRepository implements LoansRepository {
   Future<LoanDetail> startDisbursement(String loanId) => _action(loanId, 'disbursement/start');
 
   @override
-  Future<LoanDetail> confirmDisbursement(String loanId, {required String utr, required int amountPaise, String? remarks}) =>
-      _action(loanId, 'disbursement/confirm', {'utr': utr, 'amountPaise': amountPaise, if (remarks != null && remarks.isNotEmpty) 'remarks': remarks},
-          {'Idempotency-Key': newIdempotencyKey()});
+  Future<LoanDetail> confirmDisbursement(String loanId, {required String utr, required int amountPaise, String? remarks, String? proofFileRef}) =>
+      _action(loanId, 'disbursement/confirm', {
+        'utr': utr,
+        'amountPaise': amountPaise,
+        if (remarks != null && remarks.isNotEmpty) 'remarks': remarks,
+        'proofFileRef': ?proofFileRef,
+      }, {'Idempotency-Key': newIdempotencyKey()});
+
+  @override
+  Future<String> uploadPayoutProof(String loanId, {required List<int> bytes, required String mime}) async {
+    final sign = await _api.post('$_base/$loanId/disbursement/proof/sign', body: {'mime': mime, 'sizeBytes': bytes.length});
+    await putSignedUpload(_http, sign['upload'], bytes);
+    return sign['fileRef'] as String;
+  }
+
+  @override
+  Future<LoanDetail> attachPayoutProof(String loanId, {required String fileRef}) => _action(loanId, 'disbursement/proof', {'fileRef': fileRef});
+
+  @override
+  Future<({Uri url, String mime})> payoutProofLink(String loanId) async {
+    final res = await _api.get('$_base/$loanId/disbursement/proof');
+    return (url: Uri.parse(res['url'] as String), mime: res['mime'] as String? ?? '');
+  }
 
   @override
   Future<void> recordPayment(String loanId, {required int amountPaise, required String channel, required String reference}) async {

@@ -4,12 +4,11 @@
 //   loan_payments/{pay_…}   = { paymentId, loanId, uid, amountPaise, channel, status: completed|reversed, allocations[], reference,
 //                               receiptNo, recordedBy{role,uid}, agentId|null, createdAt, [reversedAt, reversedBy, reverseReason] }
 //   payment_refs/{channel_hash}  one per channel+reference (replay guard; kept even after a reversal)
-//   payment_orders/{ord_…}  = { orderId, kind: order|qr, loanId, uid, amountPaise, gatewayOrderId|gatewayQrId, status: created|paid|needs_review,
-//                               gatewayPaymentId, agentId|null, collectionId|null, expireAt }
+//   payment_orders/{ord_…}  = { orderId, kind: order|qr, loanId, uid, amountPaise, gatewayOrderId, gatewayQrId, qrImageUrl, closesAt,
+//                               status: created|paid|needs_review|cancelled, gatewayPaymentId, utr, lastFailure, agentId|null, collectionId|null, expireAt }
 //   payment_mismatches/{pay_…}   reconciliation found an online payment the gateway disagrees with
 //   instalments carry carriedOutPaise / carriedInPaise when an agent moved an unpaid rest to the next instalment
 //   webhook_events/{eventId} = { eventId, status: applied|needs_review, … }   exactly-once processing of gateway callbacks
-const crypto = require('node:crypto');
 const { z } = require('zod');
 const { db, FieldValue } = require('../config/firebase');
 const { AppError } = require('../errors');
@@ -22,7 +21,8 @@ const { dto } = require('../security/dto');
 const { fsm, terminalFields } = require('./loan.fsm');
 const lending = require('./lending');
 const { getGateway } = require('./gateway');
-const { newId, ID, loanRef, timeline, istDate, sha256 } = require('./common');
+const config = require('../config');
+const { newId, newReceiptNo, ID, loanRef, timeline, istDate, sha256 } = require('./common');
 const { ownedLoan } = require('./application.service');
 const documents = require('../documents/document.service');
 
@@ -94,6 +94,30 @@ async function carryOnlyInTx(tx, { loanId, coverPaise, recordedBy, authorize }) 
   return { carried: plan, summary };
 }
 
+// Puts back a carry-forward made for a collection whose online part was then cancelled (unpaid): the amount returns from
+// instalment `toN` to `fromN`. Skipped (false) if `toN` has since been paid past what it owed before the carry.
+async function undoCarryInTx(tx, { loanId, plan, by, now = new Date() }) {
+  const [loanSnap, instSnap] = await Promise.all([tx.get(loanRef(loanId)), tx.get(installmentsOf(loanId))]);
+  const loan = loanSnap.data();
+  if (!loan || loan.status !== 'ACTIVE') return false;
+  const insts = instSnap.docs.map((d) => ({ ref: d.ref, ...d.data() })).sort((a, b) => a.n - b.n);
+  const from = insts.find((i) => i.n === plan.fromN);
+  const to = insts.find((i) => i.n === plan.toN);
+  if (!from || !to || to.duePaise - plan.amountPaise < to.paidPaise) return false;
+  from.duePaise += plan.amountPaise;
+  from.carriedOutPaise = Math.max(0, (from.carriedOutPaise || 0) - plan.amountPaise);
+  to.duePaise -= plan.amountPaise;
+  to.carriedInPaise = Math.max(0, (to.carriedInPaise || 0) - plan.amountPaise);
+  from.status = statusOf(from);
+  to.status = statusOf(to);
+  tx.update(from.ref, { duePaise: from.duePaise, carriedOutPaise: from.carriedOutPaise, status: from.status });
+  tx.update(to.ref, { duePaise: to.duePaise, carriedInPaise: to.carriedInPaise, status: to.status });
+  bump(tx, loanRef(loanId), loan, { summary: summarize(insts, now) }, { now });
+  timeline(tx, loanId, 'carry_reversed', 'An online payment was cancelled: the instalment is back to its full amount', now);
+  audit(tx, { type: 'instalment_carry_reversed', uid: by.uid, meta: { loanId, ...plan } });
+  return true;
+}
+
 // Everything that follows a loan reaching zero (call after all reads): ends the agent assignment, frees the customer's
 // single-loan lock, writes the timeline and tells the customer, the office and the agent.
 function closeEffects(tx, loan, lp, now, { how = 'Loan fully repaid' } = {}) {
@@ -136,13 +160,13 @@ async function applyInTx(tx, p) {
   const closed = summary.outstandingPaise === 0;
   if (mustClose && !closed) throw new AppError(409, 'QUOTE_STALE');
   const paymentId = newId('pay');
-  // A receipt for every payment; a closure certificate for the one that clears the loan.
-  const docs = documents.enqueue(tx, loan, [{ type: 'receipt', paymentId }, ...(closed ? [{ type: 'closure_certificate' }] : [])], now);
+  const receiptNo = newReceiptNo();
+  // An EMI invoice for every payment; a No Objection Certificate for the one that clears the loan.
+  const docs = documents.enqueue(tx, loan, [{ type: 'emi_invoice', paymentId, receiptNo }, ...(closed ? [{ type: 'noc' }] : [])], now);
   const patch = { summary, ...docs.patch, ...(closed ? { closureDocId: docs.ids[1] } : {}) };
   if (closed) Object.assign(patch, { status: fsm.assert(loan.status, 'close'), closedAt: now, ...(closedAs ? { closedAs } : {}), ...terminalFields(now) });
   bump(tx, loanRef(loanId), loan, patch, { now });
 
-  const receiptNo = `RCPT-${istDate(now).replace(/-/g, '')}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
   tx.create(paymentRef(paymentId), {
     paymentId, loanId, uid: loan.uid, amountPaise, channel, status: 'completed', allocations, reference, receiptNo,
     recordedBy, agentId, createdAt: now, receiptDocId: docs.ids[0], ...(carried ? { carriedForward: carried } : {}),
@@ -246,25 +270,70 @@ async function paymentsAdmin(loanId) {
 // order's status make it exactly-once whichever arrives first.
 const orderSchema = z.object({ amountPaise: amountSchema.optional() }).strict();
 const QR_TTL_MS = 2 * 3600e3;
+const REUSE_MIN_LEFT_MS = 5 * 60e3; // an open order about to close is not handed out again
+const toDate = (t) => (t?.toDate ? t.toDate() : t ?? null);
+const iso = (t) => toDate(t)?.toISOString() ?? null;
 
-// A gateway order (or, with qr, a single-use fixed-amount UPI QR) for an amount on an ACTIVE loan. Customers pay their
-// own (createOrder); an agent opens one for the online part of a collection (credited to that agent's collection).
+// "Pay with UPI app" links for a QR, as the archived app had: the QR's own payment (merchant UPI ID, exact amount and the
+// reference Razorpay puts in the QR), so paying through GPay/PhonePe/Paytm credits the QR exactly like scanning it.
+// null when no payee is configured (only with live keys, see config): the app then shows the QR alone.
+// ponytail: copies the payload inside Razorpay's QR (`tr` = QR id without `qr_` + `qrv2`, mode 22); if Razorpay changes
+// it, switch to their S2S UPI intent API, which returns the link itself.
+function upiLinks(qrId, amountPaise, payee = config.payments.upiPayee) {
+  if (!payee || !qrId) return null;
+  const pn = encodeURIComponent(payee.name);
+  const q = `am=${(amountPaise / 100).toFixed(2)}&cu=INR&mc=7338&mode=22&pa=${payee.vpa}&pn=${pn}&tn=${encodeURIComponent(`Payment To ${payee.name}`)}&tr=${qrId.replace(/^qr_/, '')}qrv2`;
+  return { any: `upi://pay?${q}`, gpay: `tez://upi/pay?${q}`, phonepe: `phonepe://pay?${q}`, paytm: `paytmmp://pay?${q}` };
+}
+
+// What the apps get for an order (the same on a repeat tap, which returns the open order).
+function orderView(o) {
+  const qr = { gatewayQrId: o.gatewayQrId, qrImageUrl: o.qrImageUrl, closesAt: iso(o.closesAt) };
+  return o.kind === 'qr'
+    ? { orderId: o.orderId, kind: 'qr', ...qr, amountPaise: o.amountPaise, currency: 'INR' }
+    : { orderId: o.orderId, gatewayOrderId: o.gatewayOrderId, amountPaise: o.amountPaise, currency: 'INR', keyId: getGateway().publicKey, ...qr, upi: upiLinks(o.gatewayQrId, o.amountPaise), status: 'created' };
+}
+
+// A repeat tap (or a second phone) gets the open order back instead of a second QR that could also be paid.
+// ponytail: two taps in the same instant can still each open one; the spare QR closes unpaid (or, if paid, is parked for refund).
+async function reusableOrder(loan, amountPaise) {
+  const snap = await db().collection('payment_orders').where('loanId', '==', loan.loanId).where('status', '==', 'created').get();
+  const soon = Date.now() + REUSE_MIN_LEFT_MS;
+  // Only an order made with the gateway account checkout uses now: one from another key (fake → test → live) can't be paid.
+  const keyId = getGateway().publicKey ?? null;
+  return snap.docs.map((d) => d.data()).find((o) => o.kind === 'order' && !o.agentId && !o.foreclosure && o.uid === loan.uid
+    && o.amountPaise === amountPaise && (o.gatewayQrId || o.gatewayOrderId) && o.keyId === keyId && toDate(o.closesAt)?.getTime() > soon) ?? null;
+}
+
+// An order for an amount on an ACTIVE loan, always with a single-use fixed-amount UPI QR (customers pay by UPI in our own
+// screen, never in a gateway checkout). Customers pay their own (createOrder, foreclosure, cooling-off); an agent opens one
+// for the online part of a collection (kind 'qr': QR only, credited to that agent's collection).
 async function openOrder(loan, amountPaise, { agentId = null, collectionId = null, qr = false, foreclosure = null } = {}) {
   if (loan.status !== 'ACTIVE') throw new AppError(409, 'LOAN_NOT_ACTIVE');
   if (!foreclosure && amountPaise > loan.summary.outstandingPaise) throw new AppError(422, 'OVERPAYMENT'); // a foreclosure quote fixes its own amount
+  const open = !agentId && !foreclosure ? await reusableOrder(loan, amountPaise) : null;
+  if (open) return orderView(open);
   const gw = getGateway();
   const orderId = newId('ord');
   const now = new Date();
   const closesAt = new Date(now.getTime() + QR_TTL_MS);
-  const g = qr ? await gw.createQr({ qrId: orderId, amountPaise, closeBy: closesAt }) : await gw.createOrder({ orderId, amountPaise });
-  await db().doc(`payment_orders/${orderId}`).create({
+  // The QR first: an account that cannot make one leaves nothing half-created. A gateway account without the QR Codes
+  // feature still takes payments through the gateway checkout, so an order (not an agent QR) opens without a QR then.
+  // ponytail: every such order pays one refused QR call; cache "QR unsupported" per process if that latency matters.
+  let q = null;
+  try {
+    q = await gw.createQr({ qrId: orderId, amountPaise, closeBy: closesAt });
+  } catch (e) {
+    if (qr || e.code !== 'PAYMENT_PROVIDER_ERROR') throw e; // an agent QR needs the QR; an outage is an outage
+  }
+  const g = qr ? null : await gw.createOrder({ orderId, amountPaise });
+  const doc = {
     orderId, kind: qr ? 'qr' : 'order', loanId: loan.loanId, uid: loan.uid, amountPaise,
-    gatewayOrderId: qr ? null : g.id, gatewayQrId: qr ? g.id : null, qrImageUrl: qr ? g.imageUrl : null,
+    gatewayOrderId: g?.id ?? null, gatewayQrId: q?.id ?? null, qrImageUrl: q?.imageUrl ?? null, closesAt, keyId: gw.publicKey ?? null,
     status: 'created', agentId, collectionId, foreclosure, createdAt: now, expireAt: inDays(7, now),
-  });
-  return qr
-    ? { orderId, kind: 'qr', gatewayQrId: g.id, qrImageUrl: g.imageUrl, amountPaise, currency: 'INR', closesAt: closesAt.toISOString() }
-    : { orderId, gatewayOrderId: g.id, amountPaise, currency: 'INR', keyId: gw.publicKey };
+  };
+  await db().doc(`payment_orders/${orderId}`).create(doc);
+  return orderView(doc);
 }
 
 async function createOrder(uid, loanId, raw) {
@@ -303,7 +372,7 @@ async function settleInTx(tx, orderRef, p) {
     authorize: (loan) => { if (loan.uid !== order.uid) throw new AppError(404, 'NOT_FOUND'); },
   });
   const now = new Date();
-  tx.update(orderRef, { status: 'paid', paymentId: out.paymentId, gatewayPaymentId: p.id, paidAt: now });
+  tx.update(orderRef, { status: 'paid', paymentId: out.paymentId, gatewayPaymentId: p.id, utr: p.acquirer_data?.upi_transaction_id ?? null, paidAt: now });
   if (order.collectionId) tx.update(db().doc(`agent_collections/${order.collectionId}`), { status: 'completed', onlinePaymentId: out.paymentId, completedAt: now });
   return { paymentId: out.paymentId, applied: true };
 }
@@ -354,7 +423,10 @@ const eventSchema = z.object({
   event: z.string(),
   created_at: z.number().int().optional(),
   payload: z.object({
-    payment: z.object({ entity: z.object({ id: GW_ID, order_id: GW_ID.nullish(), amount: z.number().int().positive(), status: z.string() }) }),
+    payment: z.object({ entity: z.object({
+      id: GW_ID, order_id: GW_ID.nullish(), amount: z.number().int().positive(), status: z.string(),
+      acquirer_data: z.object({ upi_transaction_id: z.string().max(64).nullish() }).nullish(), // the UTR shown on the receipt
+    }) }),
     qr_code: z.object({ entity: z.object({ id: GW_ID }) }).optional(),
   }),
 });
@@ -426,12 +498,77 @@ async function syncOrder(orderId) {
   const order = (await ref.get()).data();
   if (!order) throw new AppError(404, 'NOT_FOUND');
   if (order.status !== 'created') return order.status;
-  const gw = getGateway();
-  const pays = order.kind === 'qr' ? await gw.fetchQrPayments(order.gatewayQrId) : await gw.fetchOrderPayments(order.gatewayOrderId);
+  const pays = await gatewayPayments(order);
   const p = pays.find((x) => x.status === 'captured');
-  if (!p) return 'created';
-  await settle(ref, { ...p, qr_code_id: order.kind === 'qr' ? order.gatewayQrId : null });
+  if (!p) {
+    // A failed try does not end the order (the customer may pay again); its reason is shown to them.
+    const failed = pays.filter((x) => x.status === 'failed').sort((a, b) => (b.created_at || 0) - (a.created_at || 0))[0];
+    if (failed && failed.id !== order.lastFailure?.paymentId) {
+      await ref.update({ lastFailure: { paymentId: failed.id, reason: String(failed.error_description || 'The payment did not go through.').slice(0, 200), at: new Date() } });
+    }
+    return 'created';
+  }
+  await settle(ref, p);
   return (await ref.get()).data().status;
+}
+
+// Every payment the gateway holds for an order: on the gateway order and on its QR.
+async function gatewayPayments(o) {
+  const gw = getGateway();
+  const [onOrder, onQr] = await Promise.all([
+    o.gatewayOrderId ? gw.fetchOrderPayments(o.gatewayOrderId) : [],
+    o.gatewayQrId ? gw.fetchQrPayments(o.gatewayQrId) : [],
+  ]);
+  return [...onOrder, ...onQr.map((p) => ({ ...p, qr_code_id: o.gatewayQrId }))];
+}
+
+// Where one of the customer's orders stands. The Pay sheet polls this every few seconds: it asks the gateway directly
+// (no webhook needed) and is safe to call any number of times.
+async function orderStatusOwn(uid, loanId, orderId) {
+  const ref = db().doc(`payment_orders/${orderId}`);
+  const o = (await ref.get()).data();
+  if (!o || o.uid !== uid || o.loanId !== loanId || o.agentId) throw new AppError(404, 'NOT_FOUND');
+  if (o.status === 'created') {
+    try { await syncOrder(orderId); } catch (e) { if (!(e instanceof AppError) || e.status < 500) throw e; /* gateway unreachable: last known state */ }
+  }
+  return statusView((await ref.get()).data());
+}
+
+// created | paid | expired (QR closed unpaid) | cancelled | needs_review (money received, staff must apply or refund it)
+async function statusView(o) {
+  const expired = o.status === 'created' && toDate(o.closesAt) && toDate(o.closesAt) <= new Date();
+  const out = {
+    orderId: o.orderId, status: expired ? 'expired' : o.status, amountPaise: o.amountPaise, closesAt: iso(o.closesAt),
+    failureReason: o.status === 'created' ? (o.lastFailure?.reason ?? null) : null,
+  };
+  if (o.status !== 'paid') return out;
+  const [pay, loan] = await Promise.all([paymentRef(o.paymentId).get(), loanRef(o.loanId).get()]);
+  return { ...out, paymentId: o.paymentId, receiptNo: pay.data()?.receiptNo ?? null, gatewayPaymentId: o.gatewayPaymentId, utr: o.utr ?? null, paidAt: iso(o.paidAt), summary: summaryView(loan.data().summary) };
+}
+
+// Stops an open order: its QR is closed at the gateway so it can no longer be paid. Paid already → 409. A payment made
+// just before the close still arrives (webhook / reconciliation) and is applied, or parked for staff: money is never dropped.
+async function cancelOrder(orderId) {
+  const ref = db().doc(`payment_orders/${orderId}`);
+  const state = await syncOrder(orderId); // the customer may have paid a moment ago
+  if (state === 'paid') throw new AppError(409, 'ALREADY_PAID');
+  if (state !== 'created') return state;
+  const o = (await ref.get()).data();
+  // Closed on our side whatever the gateway answers; a late payment on it is still applied.
+  if (o.gatewayQrId) await getGateway().closeQr(o.gatewayQrId).catch(() => {});
+  await db().runTransaction(async (tx) => {
+    const cur = (await tx.get(ref)).data();
+    if (cur.status === 'created') tx.update(ref, { status: 'cancelled', cancelledAt: new Date() });
+  });
+  return (await ref.get()).data().status;
+}
+
+async function cancelOrderOwn(uid, loanId, orderId) {
+  const ref = db().doc(`payment_orders/${orderId}`);
+  const o = (await ref.get()).data();
+  if (!o || o.uid !== uid || o.loanId !== loanId || o.agentId) throw new AppError(404, 'NOT_FOUND');
+  await cancelOrder(orderId);
+  return statusView((await ref.get()).data());
 }
 
 // Daily (safe to run any time): 1) open orders whose payment the gateway captured (a missed webhook) are settled;
@@ -442,13 +579,12 @@ const WEBHOOK_GRACE_MS = 10 * 60e3;
 async function reconcilePayments(now = new Date()) {
   const gw = getGateway();
   const since = new Date(now.getTime() - RECON_LOOKBACK_MS);
-  const open = await db().collection('payment_orders').where('status', '==', 'created').where('createdAt', '>=', since).limit(300).get();
+  const open = await db().collection('payment_orders').where('status', 'in', ['created', 'cancelled']).where('createdAt', '>=', since).limit(300).get();
   let settled = 0;
   for (const d of open.docs) {
     const o = d.data();
     if (now.getTime() - o.createdAt.toMillis() < WEBHOOK_GRACE_MS) continue; // the webhook is probably on its way
-    const pays = o.kind === 'qr' ? await gw.fetchQrPayments(o.gatewayQrId) : await gw.fetchOrderPayments(o.gatewayOrderId);
-    const p = pays.find((x) => x.status === 'captured');
+    const p = (await gatewayPayments(o)).find((x) => x.status === 'captured');
     if (p && (await settle(d.ref, p)).applied) settled += 1;
   }
   const recent = await db().collection('loan_payments').where('channel', '==', 'online').where('createdAt', '>=', since).limit(500).get();
@@ -473,6 +609,6 @@ async function flagMismatch(pay, reason, now) {
 }
 
 module.exports = {
-  RETRIES, applyInTx, foreclosureAdjust, closeEffects, statusOf, carryOnlyInTx, openOrder, installmentsOf, recordManual, reverse, scheduleOwn, paymentsOwn, paymentsAdmin, createOrder,
-  handleWebhook, verifyPayment, syncOrder, reconcilePayments, summarize, summaryView, installmentView, referenceSchema, amountSchema,
+  RETRIES, applyInTx, foreclosureAdjust, closeEffects, statusOf, carryOnlyInTx, undoCarryInTx, openOrder, installmentsOf, recordManual, reverse, scheduleOwn, paymentsOwn, paymentsAdmin, createOrder,
+  handleWebhook, verifyPayment, syncOrder, orderStatusOwn, cancelOrder, cancelOrderOwn, upiLinks, reconcilePayments, summarize, summaryView, installmentView, referenceSchema, amountSchema,
 };

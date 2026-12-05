@@ -178,7 +178,7 @@ test('loan KYC & PII', { skip: !EMU && 'run via npm run test:emu' }, async (t) =
     expect(await url(loan.loanId, sup.token), 403, 'FORBIDDEN');
     expect(await url(loan.loanId, cust.token), 403, 'FORBIDDEN');
     const ok = expect(await url(loan.loanId, uw.token), 200);
-    assert.match(ok.url, /^memory:\/\/kyc\/(aadhaar|pan|selfies|signatures|assets)\/[^?]*_ln_/);
+    assert.match(ok.url, /^memory:\/\/kyc\/(aadhaar|pan|selfies|signatures|assets)\/[^?]*_SML[0-9A-Z]{9}_/);
     assert.equal(ok.expiresInSec, config.policy.documentUrlTtlSec);
     const audited = (await db().collection('audit_events').where('type', '==', 'document_viewed').where('uid', '==', uw.adminId).get()).docs.map((d) => d.data());
     assert.ok(audited.some((a) => a.meta.docId === docId && a.meta.loanId === loan.loanId));

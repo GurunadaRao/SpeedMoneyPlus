@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:customer/core/network/api_client.dart';
+import 'package:customer/core/platform/identity_hints.dart';
 import 'package:customer/core/router/app_router.dart';
 import 'package:customer/core/widgets/app_toast.dart';
 import 'package:customer/features/auth/domain/auth_repository.dart';
@@ -98,7 +99,18 @@ class FakeOnboarding extends OnboardingNotifier {
   Future<OnboardingSnapshot?> build() async => OnboardingSnapshot(status: status);
 }
 
-Widget _app(FakeAuthRepo repo, {String initial = AppRoutes.login}) {
+/// The phone's Google pickers, faked: no SIM number offered; the account chooser returns [email] (null = dismissed).
+class _Hints extends IdentityHints {
+  const _Hints({this.email_ = 'Asha@Example.com'});
+
+  final String? email_;
+  @override
+  Future<String?> phone() async => null;
+  @override
+  Future<String?> email() async => email_;
+}
+
+Widget _app(FakeAuthRepo repo, {String initial = AppRoutes.login, IdentityHints hints = const _Hints()}) {
   final router = GoRouter(
     initialLocation: initial,
     routes: [
@@ -108,7 +120,7 @@ Widget _app(FakeAuthRepo repo, {String initial = AppRoutes.login}) {
     ],
   );
   return ProviderScope(
-    overrides: [authRepositoryProvider.overrideWithValue(repo)],
+    overrides: [authRepositoryProvider.overrideWithValue(repo), identityHintsProvider.overrideWithValue(hints)],
     child: MaterialApp.router(scaffoldMessengerKey: rootMessengerKey, routerConfig: router),
   );
 }
@@ -143,9 +155,15 @@ Future<void> _passwords(WidgetTester tester, String label) async {
   await _tapText(tester, label);
 }
 
+/// The email field only takes the Google account chooser's answer: tap it.
+Future<void> _chooseEmail(WidgetTester tester) async {
+  await tester.tap(find.byType(TextFormField).first);
+  await _step(tester);
+}
+
 Future<void> _toPasswordStage(WidgetTester tester) async {
   await _phoneAndCode(tester, '6300614592');
-  await tester.enterText(find.byType(TextFormField).first, 'asha@example.com');
+  await _chooseEmail(tester);
   await _tapText(tester, 'Send Verification Code');
   await tester.enterText(_pin, '654321');
   await _step(tester);
@@ -208,7 +226,7 @@ void main() {
       await _phoneAndCode(tester, '6300614592');
       expect(find.text('Enter Email Address'), findsOneWidget);
 
-      await tester.enterText(find.byType(TextFormField).first, 'Asha@Example.com');
+      await _chooseEmail(tester);
       await _tapText(tester, 'Send Verification Code');
       expect(find.text('Verify Email Address'), findsOneWidget);
       await tester.enterText(_pin, '654321');
@@ -223,6 +241,56 @@ void main() {
         'verifyEmail:654321',
         'register:prf_phone_proof:prf_email_proof:$_pw',
       ]);
+      await _done(tester);
+    });
+
+    testWidgets('email comes only from the Google account chooser and cannot be typed', (tester) async {
+      final repo = FakeAuthRepo();
+      await tester.pumpWidget(_app(repo, initial: AppRoutes.register));
+      await _phoneAndCode(tester, '6300614592');
+      final field = tester.widget<TextField>(find.byType(TextField).first);
+      expect(field.readOnly, isTrue, reason: 'no typing or editing');
+      await _chooseEmail(tester);
+      expect(find.text('asha@example.com'), findsOneWidget, reason: 'the chosen account, lower-cased');
+      await _done(tester);
+    });
+
+    testWidgets('dismissing the Google account chooser asks for an account and sends nothing', (tester) async {
+      final repo = FakeAuthRepo();
+      await tester.pumpWidget(_app(repo, initial: AppRoutes.register, hints: const _Hints(email_: null)));
+      await _phoneAndCode(tester, '6300614592');
+      await _chooseEmail(tester);
+      expect(find.text('Choose a Google account on this phone to continue'), findsOneWidget);
+      await _tapText(tester, 'Send Verification Code');
+      expect(repo.calls.where((c) => c.startsWith('email:')), isEmpty);
+      await _done(tester);
+    });
+
+    testWidgets('mobile: "Enter number manually" lets the customer type the number', (tester) async {
+      final repo = FakeAuthRepo();
+      await tester.pumpWidget(_app(repo, initial: AppRoutes.register));
+      expect(find.text('Enter number manually'), findsOneWidget);
+      await _tapText(tester, 'Enter number manually');
+      expect(find.text('Enter number manually'), findsNothing);
+      await tester.enterText(find.byType(TextFormField).first, '6300614592');
+      await _tapText(tester, 'Send OTP');
+      expect(repo.calls.first, 'phone:6300614592:register');
+      await _done(tester);
+    });
+
+    testWidgets('"Already have an account? Sign in" shows only on the mobile-number step', (tester) async {
+      final repo = FakeAuthRepo();
+      await tester.pumpWidget(_app(repo, initial: AppRoutes.register));
+      const link = 'Already have an account? Sign in';
+      expect(find.text(link), findsOneWidget, reason: 'mobile-number step');
+      await tester.enterText(find.byType(TextFormField).first, '6300614592');
+      await _tapText(tester, 'Send OTP');
+      expect(find.text('Verify Phone'), findsOneWidget);
+      expect(find.text(link), findsNothing, reason: 'phone code step');
+      await tester.enterText(_pin, '127430');
+      await _step(tester);
+      expect(find.text('Enter Email Address'), findsOneWidget);
+      expect(find.text(link), findsNothing, reason: 'email step');
       await _done(tester);
     });
 

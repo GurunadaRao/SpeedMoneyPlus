@@ -55,7 +55,7 @@ test('loan payments', { skip: !EMU && 'run via npm run test:emu' }, async (t) =>
   await t.test('allocation: oldest first, partial payments carry over, overpayment refused, references unique', async () => {
     const { c, loanId } = await active();
     const r1 = expect(await pay(loanId, 216_667), 201);
-    assert.match(r1.receiptNo, /^RCPT-\d{8}-[0-9A-F]{6}$/);
+    assert.match(r1.receiptNo, /^RC[0-9A-HJKMNP-TV-Z]{13}$/, 'receipt number: 15 characters');
     assert.equal(r1.summary.outstandingPaise, 1_083_333);
     let d = await detail(loanId);
     assert.deepEqual(paid(d), [216_667, 0, 0, 0, 0, 0]);
@@ -245,7 +245,7 @@ test('loan payments', { skip: !EMU && 'run via npm run test:emu' }, async (t) =>
     const { c, loanId } = await active();
     const order = (body, who = c, id = loanId) => api('POST', `/api/loans/${id}/payments/order`, { token: who.token, body });
     const dflt = expect(await order({}), 201);
-    assert.deepEqual(Object.keys(dflt).sort(), ['amountPaise', 'currency', 'gatewayOrderId', 'keyId', 'orderId']);
+    assert.deepEqual(Object.keys(dflt).sort(), ['amountPaise', 'closesAt', 'currency', 'gatewayOrderId', 'gatewayQrId', 'keyId', 'orderId', 'qrImageUrl', 'status', 'upi']);
     assert.equal(dflt.amountPaise, 216_667, 'defaults to what is due next');
     assert.equal(dflt.currency, 'INR');
     assert.match(dflt.orderId, /^ord_[a-f0-9]{24}$/);

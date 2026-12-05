@@ -39,6 +39,7 @@ abstract final class AppRoutes {
   static const security = '/admin/security';
   static const staffSecurity = '/admin/security/staff';
   static const agentPerformance = '/admin/agents/performance';
+  static const analytics = '/admin/analytics';
   static const agents = '/admin/agents';
   static const agentCreate = '/admin/agents/create';
   static String agent(String agentId) => '/admin/agents/$agentId';

@@ -35,6 +35,7 @@ test('online payments (M10)', { skip: !EMU && 'run via npm run test:emu' }, asyn
   const nowSec = () => Math.floor(Date.now() / 1000);
   const capturedEvt = (p, createdAt = nowSec()) => ({ event: 'payment.captured', ...(createdAt === null ? {} : { created_at: createdAt }), payload: { payment: { entity: p } } });
   const paymentsOf = async (loanId) => (await db().collection('loan_payments').where('loanId', '==', loanId).get()).docs.map((d) => d.data());
+  const pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k]]));
   const outstanding = async (loanId) => expect(await api('GET', `/api/admin/loans/${loanId}`, { token: uw.token }), 200).loan.summary.outstandingPaise;
 
   await t.test('checkout verify: the app confirms a payment at once; the late webhook is then a duplicate', async () => {
@@ -91,7 +92,7 @@ test('online payments (M10)', { skip: !EMU && 'run via npm run test:emu' }, asyn
     expect(await api('POST', `/api/admin/loans/${loanId}/assign-agent`, { token: A.token, body: { agentId: ag.uid } }), 200);
     const col = expect(await api('POST', '/api/agent/collections', { token: ag.token, headers: idem(), body: { loanId, cashPaise: 50_000, onlinePaise: 80_000, onlineMode: 'upi_qr' } }), 201);
     assert.equal(col.status, 'awaiting_online');
-    assert.deepEqual(Object.keys(col.online).sort(), ['amountPaise', 'currency', 'gatewayQrId', 'mode', 'orderId', 'qrImageUrl']);
+    assert.deepEqual(Object.keys(col.online).sort(), ['amountPaise', 'closesAt', 'currency', 'gatewayQrId', 'mode', 'orderId', 'qrImageUrl']);
     assert.equal(col.online.mode, 'upi_qr');
     expect(await api('POST', '/api/agent/collections', { token: ag.token, headers: idem(), body: { loanId, onlinePaise: 1000, onlineMode: 'card' } }), 400, 'VALIDATION_ERROR');
 
@@ -128,7 +129,7 @@ test('online payments (M10)', { skip: !EMU && 'run via npm run test:emu' }, asyn
     assert.equal(col.status, 'awaiting_online');
     assert.deepEqual(Object.keys(col.online).sort(), ['amountPaise', 'currency', 'gatewayOrderId', 'keyId', 'mode', 'orderId']);
     assert.deepEqual([col.online.mode, col.online.amountPaise, col.online.currency], ['checkout', 116_667, 'INR']);
-    assert.match(col.cash.receiptNo, /^RCPT-/);
+    assert.match(col.cash.receiptNo, /^RC[0-9A-Z]{13}$/);
     assert.equal(await outstanding(loanId), 1_300_000 - 100_000, 'cash counted at once; online not yet');
 
     // not paid yet: checking changes nothing, however many times
@@ -161,7 +162,7 @@ test('online payments (M10)', { skip: !EMU && 'run via npm run test:emu' }, asyn
     assert.equal(insts[1].paidPaise, 50_000);
     assert.equal(insts[2].duePaise, 216_667 + (216_667 - 50_000), 'and landed on instalment 3');
     const docs = expect(await api('GET', `/api/documents?loanId=${loanId}`, { token: c.token }), 200).documents;
-    assert.ok(docs.filter((d) => d.type === 'receipt').length >= 3, 'a receipt per payment, visible to the customer');
+    assert.ok(docs.filter((d) => d.type === 'emi_invoice').length >= 3, 'a receipt per payment, visible to the customer');
 
     // refusals: more than owed, nothing to collect, a checkout the customer never paid stays open
     expect(await post({ loanId, onlinePaise: 99_999_999, onlineMode: 'checkout' }), 422, 'OVERPAYMENT');
@@ -181,6 +182,147 @@ test('online payments (M10)', { skip: !EMU && 'run via npm run test:emu' }, asyn
       const r = expect(await api('GET', `/api/agent/collections/${col.collectionId}`, { token: ag.token }), 200);
       assert.equal(r.status, 'awaiting_online');
     } finally { gw.fetchOrderPayments = real; }
+  });
+
+  await t.test('customer UPI: our own Pay sheet — QR order, same order on a repeat tap, the app polls until paid', async () => {
+    const { c, loanId } = await active();
+    const order = (body = {}, who = c) => api('POST', `/api/loans/${loanId}/payments/order`, { token: who.token, body });
+    const status = (orderId, who = c, id = loanId) => api('GET', `/api/loans/${id}/payments/orders/${orderId}`, { token: who.token });
+    const o = expect(await order({ amountPaise: 216_667 }), 201);
+    assert.match(o.gatewayQrId, /^qr_/);
+    assert.ok(o.qrImageUrl, 'a single-use QR for the exact amount');
+    assert.equal(o.upi, null, 'no UPI app links without a live payee (test keys / fake gateway)');
+    const left = new Date(o.closesAt).getTime() - Date.now();
+    assert.ok(left > 110 * 60e3 && left <= 120 * 60e3, 'open for 2 hours');
+
+    // a repeat tap, or a second phone, gets the same open order; another amount is another order
+    assert.equal(expect(await order({ amountPaise: 216_667 }), 201).orderId, o.orderId);
+    const other = expect(await order({ amountPaise: 1000 }), 201);
+    assert.notEqual(other.orderId, o.orderId);
+
+    // polling: nothing paid yet; only the owner, only under their loan
+    assert.deepEqual(pick(expect(await status(o.orderId), 200), ['status', 'amountPaise', 'failureReason']), { status: 'created', amountPaise: 216_667, failureReason: null });
+    expect(await status(o.orderId, await customer(uniq('m10s'))), 404, 'NOT_FOUND');
+    expect(await status('ord_' + 'f'.repeat(24)), 404, 'NOT_FOUND');
+    expect(await api('GET', `/api/loans/${loanId}/payments/orders/nope`, { token: c.token }), 404);
+    expect(await api('GET', `/api/loans/${loanId}/payments/orders/${o.orderId}`, {}), 401);
+
+    // a failed UPI try: the order stays open and the sheet shows why
+    const bad = gw.capture({ qrId: o.gatewayQrId, amount: 216_667, status: 'failed' });
+    bad.error_description = 'Incorrect UPI PIN';
+    const f = expect(await status(o.orderId), 200);
+    assert.deepEqual([f.status, f.failureReason], ['created', 'Incorrect UPI PIN']);
+
+    // the customer pays on the QR (scan or UPI app link); no webhook: the poll asks the gateway and settles it
+    const p = gw.capture({ qrId: o.gatewayQrId, amount: 216_667 });
+    p.acquirer_data = { upi_transaction_id: '412345678901' };
+    const paid = expect(await status(o.orderId), 200);
+    assert.deepEqual([paid.status, paid.gatewayPaymentId, paid.utr, paid.failureReason], ['paid', p.id, '412345678901', null]);
+    assert.match(paid.receiptNo, /^RC[0-9A-Z]{13}$/);
+    assert.equal(paid.summary.outstandingPaise, 1_300_000 - 216_667);
+    assert.deepEqual(expect(await status(o.orderId), 200), paid, 'polling again changes nothing');
+    const late = await hook({ event: 'qr_code.credited', created_at: nowSec(), payload: { qr_code: { entity: { id: o.gatewayQrId } }, payment: { entity: { id: p.id, order_id: null, amount: 216_667, status: 'captured' } } } });
+    assert.equal(late.body.duplicate, true, 'the late webhook is a duplicate');
+    assert.equal((await paymentsOf(loanId)).length, 1, 'counted once');
+    expect(await api('POST', `/api/loans/${loanId}/payments/orders/${o.orderId}/cancel`, { token: c.token }), 409, 'ALREADY_PAID');
+    assert.notEqual(expect(await order({ amountPaise: 216_667 }), 201).orderId, o.orderId, 'a paid order is never handed out again');
+  });
+
+  await t.test('customer UPI: cancel closes the QR; a payment made just before still counts; expiry; QR not available', async () => {
+    const { c, loanId } = await active();
+    const order = (body = {}) => api('POST', `/api/loans/${loanId}/payments/order`, { token: c.token, body });
+    const cancel = (orderId, who = c) => api('POST', `/api/loans/${loanId}/payments/orders/${orderId}/cancel`, { token: who.token });
+    const o = expect(await order({ amountPaise: 30_000 }), 201);
+    expect(await cancel(o.orderId, await customer(uniq('m10x'))), 404, 'NOT_FOUND');
+    assert.equal(expect(await cancel(o.orderId), 200).status, 'cancelled');
+    assert.ok(gw.closedQrs.has(o.gatewayQrId), 'closed at the gateway');
+    assert.equal(expect(await cancel(o.orderId), 200).status, 'cancelled', 'cancelling twice is harmless');
+    assert.notEqual(expect(await order({ amountPaise: 30_000 }), 201).orderId, o.orderId, 'a cancelled order is not reused');
+    // money that reached the QR a moment before it closed is still applied, never dropped
+    const p = gw.capture({ qrId: o.gatewayQrId, amount: 30_000 });
+    const wh = await hook({ event: 'qr_code.credited', created_at: nowSec(), payload: { qr_code: { entity: { id: o.gatewayQrId } }, payment: { entity: { id: p.id, order_id: null, amount: 30_000, status: 'captured' } } } });
+    assert.equal(wh.body.applied, true);
+    assert.equal(await outstanding(loanId), 1_300_000 - 30_000);
+
+    // a QR past its time: shown as expired, and the next tap gets a fresh one
+    const e = expect(await order({ amountPaise: 40_000 }), 201);
+    await db().doc(`payment_orders/${e.orderId}`).update({ closesAt: new Date(Date.now() - 1000) });
+    assert.equal(expect(await api('GET', `/api/loans/${loanId}/payments/orders/${e.orderId}`, { token: c.token }), 200).status, 'expired');
+    assert.notEqual(expect(await order({ amountPaise: 40_000 }), 201).orderId, e.orderId);
+
+    // the gateway account cannot make QR codes: the order still opens for the gateway checkout, without a QR,
+    // and a repeat tap gets that same order back
+    gw.qrUnavailable = true;
+    try {
+      const noQr = expect(await order({ amountPaise: 50_000 }), 201);
+      assert.deepEqual([noQr.gatewayQrId, noQr.qrImageUrl, noQr.upi], [null, null, null]);
+      assert.match(noQr.gatewayOrderId, /^order_/, 'payable through the checkout');
+      assert.equal(noQr.keyId, gw.publicKey);
+      assert.equal(expect(await order({ amountPaise: 50_000 }), 201).orderId, noQr.orderId, 'reused, not a second order');
+      // the server now runs with another gateway account (fake → test keys → live): that order can't be paid there
+      const key = gw.publicKey;
+      gw.publicKey = 'rzp_test_another_account';
+      try {
+        const fresh = expect(await order({ amountPaise: 50_000 }), 201);
+        assert.notEqual(fresh.orderId, noQr.orderId, 'an order from another gateway key is not reused');
+        assert.equal(fresh.keyId, 'rzp_test_another_account');
+      } finally { gw.publicKey = key; }
+    } finally { gw.qrUnavailable = false; }
+  });
+
+  await t.test('gateway account without QR codes: an agent checkout collection still opens; an agent QR is refused', async () => {
+    const { loanId } = await active();
+    const ag = await agent(uniq('agq'));
+    expect(await api('POST', `/api/admin/loans/${loanId}/assign-agent`, { token: A.token, body: { agentId: ag.uid } }), 200);
+    gw.qrUnavailable = true;
+    try {
+      const col = expect(await api('POST', '/api/agent/collections', { token: ag.token, headers: idem(), body: { loanId, onlinePaise: 30_000, onlineMode: 'checkout' } }), 201);
+      assert.equal(col.status, 'awaiting_online');
+      assert.deepEqual([col.online.mode, typeof col.online.gatewayOrderId], ['checkout', 'string']);
+      expect(await api('POST', '/api/agent/collections', { token: ag.token, headers: idem(), body: { loanId, onlinePaise: 30_000, onlineMode: 'upi_qr' } }), 502, 'PAYMENT_PROVIDER_ERROR');
+    } finally { gw.qrUnavailable = false; }
+  });
+
+  await t.test('cancelling an unpaid online collection puts its carry-forward back', async () => {
+    const { loanId } = await active();
+    const ag = await agent(uniq('agc'));
+    expect(await api('POST', `/api/admin/loans/${loanId}/assign-agent`, { token: A.token, body: { agentId: ag.uid } }), 200);
+    const dues = async () => expect(await api('GET', `/api/admin/loans/${loanId}`, { token: A.token }), 200).schedule.map((i) => [i.duePaise, i.status]);
+    const before = await dues();
+    // ₹1,000 online on a ₹2,166.67 instalment, the rest (₹1,166.67) carried to the next one; the customer never pays
+    const col = expect(await api('POST', '/api/agent/collections', { token: ag.token, headers: idem(), body: { loanId, onlinePaise: 100_000, carryForward: true, onlineMode: 'checkout' } }), 201);
+    assert.deepEqual(col.carriedForward, { fromN: 1, toN: 2, amountPaise: 116_667 });
+    assert.deepEqual((await dues()).slice(0, 2).map(([d]) => d), [100_000, 216_667 + 116_667]);
+    expect(await api('POST', `/api/agent/collections/${col.collectionId}/cancel`, { token: ag.token }), 200);
+    assert.deepEqual(await dues(), before, 'every instalment back to what it was');
+    assert.equal(await outstanding(loanId), 1_300_000, 'nothing was paid');
+    assert.equal((await db().doc(`agent_collections/${col.collectionId}`).get()).data().carryReversed, true);
+  });
+
+  await t.test('agent UPI QR: cancel withdraws the online part (cash stays); an open QR comes back after a restart', async () => {
+    const { loanId } = await active();
+    const ag = await agent(uniq('agx'));
+    const other = await agent(uniq('agx'));
+    expect(await api('POST', `/api/admin/loans/${loanId}/assign-agent`, { token: A.token, body: { agentId: ag.uid } }), 200);
+    const col = expect(await api('POST', '/api/agent/collections', { token: ag.token, headers: idem(), body: { loanId, cashPaise: 20_000, onlinePaise: 30_000, onlineMode: 'upi_qr' } }), 201);
+    const detail = async () => expect(await api('GET', `/api/agent/loans/${loanId}`, { token: ag.token }), 200);
+    const reopened = (await detail()).openCollection;
+    assert.deepEqual([reopened.collectionId, reopened.online.qrImageUrl], [col.collectionId, col.online.qrImageUrl], 'the same QR, not a new one');
+    const cancel = (who = ag, id = col.collectionId) => api('POST', `/api/agent/collections/${id}/cancel`, { token: who.token });
+    expect(await cancel(other), 404, 'NOT_FOUND');
+    expect(await cancel(ag, 'col_nope'), 404, 'NOT_FOUND');
+    const done = expect(await cancel(), 200);
+    assert.equal(done.status, 'cancelled');
+    assert.ok(gw.closedQrs.has(col.online.gatewayQrId));
+    assert.equal((await detail()).openCollection, null);
+    assert.equal(await outstanding(loanId), 1_300_000 - 20_000, 'the cash part stays recorded; the online part stays owed');
+    assert.equal(expect(await cancel(), 200).status, 'cancelled', 'again: harmless');
+
+    // a paid QR cannot be cancelled (the customer paid just before the agent tapped cancel)
+    const col2 = expect(await api('POST', '/api/agent/collections', { token: ag.token, headers: idem(), body: { loanId, onlinePaise: 10_000, onlineMode: 'upi_qr' } }), 201);
+    gw.capture({ qrId: col2.online.gatewayQrId, amount: 10_000 });
+    expect(await cancel(ag, col2.collectionId), 409, 'ALREADY_PAID');
+    assert.equal(expect(await api('GET', `/api/agent/collections/${col2.collectionId}`, { token: ag.token }), 200).status, 'completed');
   });
 
   await t.test('reconciliation: applies a payment whose webhook never came; flags gateway mismatches once', async () => {

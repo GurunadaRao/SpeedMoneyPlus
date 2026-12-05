@@ -43,7 +43,7 @@ test('loan journey', { skip: !EMU && 'run via npm run test:emu' }, async (t) => 
   assert.deepEqual(q.quote.instalments, [1_083_334, 1_083_334, 1_083_333, 1_083_333, 1_083_333, 1_083_333]);
 
   // ── 2. referral (OTP-verified), then apply ──
-  const { referralId } = expect(await api('POST', '/api/referrals/start', { token: priya.token, body: { phone: '9833333333' } }), 201);
+  const { referralId } = expect(await api('POST', '/api/referrals/start', { token: priya.token, body: { name: 'Ravi Kumar', phone: '9833333333' } }), 201);
   expect(await api('POST', '/api/referrals/verify', { token: priya.token, body: { referralId, otp: '123456' } }), 200);
   const loan = expect(await api('POST', '/api/loans', { token: priya.token, headers: idem(), body: L.applyBody(product.productId, { principalPaise: 5_000_000, referralId }) }), 201);
   const loanId = loan.loanId;

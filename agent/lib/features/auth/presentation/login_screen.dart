@@ -40,7 +40,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       await ref.read(agentAuthRepositoryProvider).signIn(_email.text, _password.text);
       // The router's auth listener takes over from here.
-    } catch (e) {
+    } catch (e, st) {
+      // A non-API failure (e.g. Firebase refusing the session) shows a generic message; keep the cause in the debug log.
+      debugPrint('[SpeedMoney Agent] sign-in failed: $e\n$st');
       if (mounted) setState(() => _error = errorText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -73,6 +75,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 TextField(
                   controller: _password,
                   obscureText: _hide,
+                  // With "Show password" on the field is plain text: keep the keyboard from correcting, capitalising
+                  // or appending a space after a suggestion, which silently changes the password.
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  keyboardType: TextInputType.visiblePassword,
                   autofillHints: const [AutofillHints.password],
                   decoration: InputDecoration(
                     labelText: 'Password',

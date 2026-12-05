@@ -1,0 +1,91 @@
+{
+  "loanId": "SML7H3KQ9W2R",
+  "customerId": "SMC4N8VT2XQ6",
+  "quote": {
+    "principalPaise": 4500000,
+    "interestPaise": 810000,
+    "totalPayablePaise": 5310000,
+    "instalments": [
+      1770000,
+      1770000,
+      1770000
+    ],
+    "charges": [
+      {
+        "code": "platform_charge",
+        "amountPaise": 50000,
+        "label": "Platform charge"
+      }
+    ],
+    "chargesPaise": 50000,
+    "netDisbursalPaise": 4450000,
+    "aprPercent": 112.59
+  },
+  "dueDates": [
+    "2026-10-05",
+    "2026-11-05",
+    "2026-12-05"
+  ],
+  "documents": [
+    {
+      "stage": "01-esign",
+      "type": "sanction_letter",
+      "title": "Sanction Letter",
+      "serial": "SM-H3KQ9W2R-001",
+      "file": "01-esign/SML7H3KQ9W2R_sanction-letter.pdf",
+      "bytes": 364059,
+      "sha256": "20b150da59e6b521475c85dfdcce1ca6d9440cf696deb6e96bcc2c5cf6bf6d85",
+      "at": "2026-09-02T05:12:17.000Z"
+    },
+    {
+      "stage": "02-disbursement",
+      "type": "disbursement_invoice",
+      "title": "Disbursement Invoice",
+      "serial": "SM-H3KQ9W2R-002",
+      "file": "02-disbursement/SML7H3KQ9W2R_disbursement-invoice.pdf",
+      "bytes": 125222,
+      "sha256": "132123ee00a1296a1fad45e10c5226ed5d351e79a6195d368529e81a2b1645e3",
+      "at": "2026-09-02T09:50:00.000Z"
+    },
+    {
+      "stage": "03-repayments",
+      "type": "emi_invoice",
+      "title": "EMI Invoice",
+      "serial": "SM-H3KQ9W2R-003",
+      "file": "03-repayments/RC9F4KD2M7QX1TB_emi-invoice.pdf",
+      "bytes": 123484,
+      "sha256": "ccfc945c543cfccdf2ac41d644e43968cc2d841ac0c6a6e6af83ed00cfe79ef6",
+      "at": "2026-10-05T04:35:00.000Z"
+    },
+    {
+      "stage": "03-repayments",
+      "type": "emi_invoice",
+      "title": "EMI Invoice",
+      "serial": "SM-H3KQ9W2R-004",
+      "file": "03-repayments/RCA2N6PW8ZH3KJ5_emi-invoice.pdf",
+      "bytes": 122638,
+      "sha256": "b8df13bc52bf38547b1e3a7b8720d855aba652f98ca3cc3094e6255eed412b2c",
+      "at": "2026-11-05T12:00:00.000Z"
+    },
+    {
+      "stage": "03-repayments",
+      "type": "emi_invoice",
+      "title": "EMI Invoice",
+      "serial": "SM-H3KQ9W2R-005",
+      "file": "03-repayments/RC5T1GR9YE4MC7V_emi-invoice.pdf",
+      "bytes": 122399,
+      "sha256": "c985080707553cfd12a02fed51a8fe925f112fe0fba8e35b827b461ce23199f5",
+      "at": "2026-12-04T03:45:00.000Z"
+    },
+    {
+      "stage": "04-closure",
+      "type": "noc",
+      "title": "No Objection Certificate",
+      "serial": "SM-H3KQ9W2R-006",
+      "file": "04-closure/SML7H3KQ9W2R_noc.pdf",
+      "bytes": 131540,
+      "sha256": "bc54f7b4d9cff88b154a1229daa84bce8c4f444b17e3e09b8b242be51cd2757e",
+      "at": "2026-12-04T03:45:00.000Z"
+    }
+  ]
+}

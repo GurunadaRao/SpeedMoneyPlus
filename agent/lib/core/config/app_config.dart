@@ -20,6 +20,12 @@ class AppConfig {
   static String get backendApiUrl =>
       _env('BACKEND_API_URL', fallback: 'http://127.0.0.1:8860');
 
+  /// Server origin. The `.env` value ends in `/api`, but request paths already start with `/api/...`,
+  /// so a trailing `/api` or `/` is dropped (otherwise every call would 404 as `/api/api/...`).
+  static String get backendOrigin => originOf(backendApiUrl);
+
+  static String originOf(String url) => url.replaceFirst(RegExp(r'/+api/*$'), '').replaceFirst(RegExp(r'/+$'), '');
+
   static bool get isProduction => appEnv.toLowerCase() == 'production';
 
   /// Local testing only: `flutter run --dart-define=USE_FIREBASE_EMULATOR=true` (see firebase_emulator.dart).

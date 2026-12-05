@@ -46,7 +46,7 @@ test('reports builder', { skip: !EMU && 'run via npm run test:emu' }, async (t) 
     assert.deepEqual(await f([{ field: 'amountPaise', op: 'between', value: [5_001, 25_050] }]), [10_000, 25_050]);
     assert.deepEqual(await f([{ field: 'channel', op: 'in', value: ['upi', 'cash_deposit'] }]), [25_050]);
     assert.deepEqual(await f([{ field: 'channel', op: 'ne', value: 'upi' }]), [5_000, 10_000]);
-    assert.deepEqual(await f([{ field: 'receiptNo', op: 'contains', value: 'rcpt-' }]), [5_000, 10_000, 25_050]);
+    assert.deepEqual(await f([{ field: 'receiptNo', op: 'contains', value: 'rc' }]), [5_000, 10_000, 25_050]);
     assert.deepEqual(await f([{ field: 'createdAt', op: 'between', value: [today(), today()] }]), [5_000, 10_000, 25_050]);
     assert.deepEqual(await f([{ field: 'createdAt', op: 'lte', value: '2020-01-01' }]), []);
     const limited = expect(await run({ dataset: 'payments', columns: ['amountPaise'], filters: [mine], limit: 2 }), 200);

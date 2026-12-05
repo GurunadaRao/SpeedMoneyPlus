@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:agent/core/network/api_client.dart';
+import 'package:agent/core/router/app_router.dart';
+import 'package:agent/core/shell/agent_shell.dart';
 import 'package:agent/features/field/domain/collect_plan.dart';
 import 'package:agent/features/field/domain/field_models.dart';
 import 'package:agent/features/field/domain/field_repositories.dart';
@@ -26,7 +28,6 @@ class FieldFake implements FieldRepository, PerformanceRepository, CollectionRep
   final collections = <CollectionDraft>[];
   final handoverAmounts = <int>[];
   bool failNextVisit = false;
-  bool conductAcked = false;
 
   @override
   Future<Portfolio> portfolio() async => const Portfolio(cashInHandPaise: 1250000, loans: [
@@ -61,13 +62,6 @@ class FieldFake implements FieldRepository, PerformanceRepository, CollectionRep
         'promiseKeptPct': 100,
         'target': {'collectionPaise': 1000000, 'visits': 20, 'collectionPct': 30, 'visitsPct': 20},
       });
-  @override
-  Future<Conduct> conduct() async => Conduct(version: 'v1', acknowledged: conductAcked);
-  @override
-  Future<Conduct> acknowledgeConduct(String version) async {
-    conductAcked = true;
-    return Conduct(version: version, acknowledged: true);
-  }
 
   @override
   Future<Collection> collect(CollectionDraft draft, {required String idempotencyKey}) async {
@@ -220,7 +214,76 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('₹12,500'), findsOneWidget);
     expect(find.text('Promises to collect'), findsOneWidget);
-    expect(find.text('30%'), findsOneWidget);
+    expect(find.text('30% of target'), findsOneWidget);
+    expect(find.text('Asha Rao'), findsOneWidget); // overdue → needs attention
+    expect(find.textContaining('conduct'), findsNothing);
+  });
+
+  test('portfolio: queues by due date, overdue first, and search', () {
+    const p = Portfolio(cashInHandPaise: 0, loans: [
+      PortfolioLoan(loanId: 'ln_up', borrowerName: 'Uma', phoneMasked: '98••••••01', outstandingPaise: 100, nextDueDate: '2026-12-20'),
+      PortfolioLoan(loanId: 'ln_now', borrowerName: 'Tara', phoneMasked: '98••••••02', outstandingPaise: 200, nextDueDate: '2026-12-04'),
+      PortfolioLoan(loanId: 'ln_late', borrowerName: 'Lata', phoneMasked: '98••••••03', outstandingPaise: 300, nextDueDate: '2026-11-04', overdue: true),
+    ]);
+    const today = '2026-12-04';
+    expect(p.filter(today: today).map((l) => l.loanId), ['ln_late', 'ln_now', 'ln_up']);
+    expect(p.filter(today: today, bucket: DueBucket.dueNow).single.loanId, 'ln_now');
+    expect(p.filter(today: today, bucket: DueBucket.upcoming).single.loanId, 'ln_up');
+    expect(p.filter(today: today, query: 'TARA').single.loanId, 'ln_now');
+    expect(p.filter(today: today, query: 'ln_up').single.loanId, 'ln_up');
+    expect(p.outstandingPaise, 600);
+  });
+
+  testWidgets('collect queues count each bucket and list the loan with a Collect action', (tester) async {
+    await tester.pumpWidget(_app(const CollectQueueScreen(), FieldFake()));
+    await tester.pumpAndSettle();
+    expect(find.text('Overdue (1)'), findsOneWidget);
+    expect(find.text('Due now (0)'), findsOneWidget);
+    expect(find.text('Asha Rao'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Collect'), findsOneWidget);
+  });
+
+  testWidgets('customers: filter chips and search narrow the list', (tester) async {
+    await tester.pumpWidget(_app(const CustomersScreen(), FieldFake()));
+    await tester.pumpAndSettle();
+    expect(find.text('Asha Rao'), findsOneWidget);
+    await tester.tap(find.text('Upcoming (0)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Asha Rao'), findsNothing);
+    await tester.tap(find.text('All (1)'));
+    await tester.enterText(find.byType(TextField), 'nobody');
+    await tester.pumpAndSettle();
+    expect(find.text('All (0)'), findsOneWidget);
+    expect(find.text('No customers match.'), findsOneWidget);
+  });
+
+  testWidgets('drawer replaces the bottom bar: greets, marks the page and navigates', (tester) async {
+    final router = GoRouter(initialLocation: AppRoutes.dashboard, routes: [
+      ShellRoute(
+        builder: (_, state, child) => AgentShell(location: state.uri.path, child: child),
+        routes: [for (final d in agentDestinations) GoRoute(path: d.route, builder: (_, _) => Text('page ${d.label}'))],
+      ),
+    ]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        ...fakeOverrides(FieldFake()),
+        agentProfileProvider.overrideWith((ref) async => const AgentProfile(agentId: 'a1', name: 'Ravi Kumar', email: 'ravi@example.in')),
+      ],
+      child: MaterialApp.router(routerConfig: router),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Hello, Ravi'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byIcon(Icons.lock_outline), findsNothing);
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+    expect(find.text('ravi@example.in'), findsOneWidget);
+    await tester.tap(find.text('Customers'));
+    await tester.pumpAndSettle();
+    expect(find.text('page Customers'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Customers'), findsOneWidget);
+    expect(find.byType(NavigationDrawer), findsNothing);
   });
 
   testWidgets('visit: a promise needs an amount and a date before anything is sent', (tester) async {
@@ -506,14 +569,5 @@ void main() {
     await tester.tap(find.text('Send handover'));
     await tester.pumpAndSettle();
     expect(f.handoverAmounts, [500000]);
-  });
-
-  testWidgets('conduct: accepting records the acknowledgement', (tester) async {
-    final f = FieldFake();
-    await _open(tester, const ConductScreen(), f);
-    await tester.tap(find.text('I have read and accept'));
-    await tester.pumpAndSettle();
-    expect(f.conductAcked, isTrue);
-    expect(find.textContaining('You accepted version v1'), findsOneWidget);
   });
 }

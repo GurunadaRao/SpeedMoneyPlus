@@ -26,7 +26,10 @@ async function post(path, body, { retries = 0 } = {}) {
     }
     if (res.status >= 500 && attempt < retries) continue;
     const json = await res.json().catch(() => ({}));
-    return { ok: res.ok && json.type !== 'error', json };
+    const ok = res.ok && json.type !== 'error';
+    // MSG91's reason (e.g. "IPBlocked", code 408) so a refusal is diagnosable; never the phone, email or OTP.
+    if (!ok) console.warn(`[msg91] ${path} refused: http ${res.status}, ${String(json.message ?? '').slice(0, 120)}${json.code ? ` (code ${json.code})` : ''}`);
+    return { ok, json };
   }
 }
 

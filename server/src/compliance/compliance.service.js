@@ -266,7 +266,8 @@ async function listDataRequests(query) {
 }
 
 const decideSchema = z.object({ approve: z.boolean(), note: z.string().trim().min(5).max(300) }).strict();
-// Approving an erasure runs the real erasure (guarded: no open loan). If that refuses, the request stays pending.
+// Approving an erasure request archives the account (guarded: no open loan): sign-in removed, records kept as lending
+// law requires (admin/adminUsers.service.js). If that refuses, the request stays pending.
 async function decideDataRequest(adminId, rawId, raw) {
   if (typeof rawId !== 'string' || !ID('dsr').test(rawId)) throw new AppError(404, 'NOT_FOUND');
   const b = decideSchema.parse(raw);
@@ -274,7 +275,7 @@ async function decideDataRequest(adminId, rawId, raw) {
   const r = (await ref.get()).data();
   if (!r) throw new AppError(404, 'NOT_FOUND');
   if (r.status !== 'pending') throw new AppError(409, 'ALREADY_DECIDED');
-  if (b.approve && r.type === 'erasure') await adminUsers.erase(adminId, r.uid, { reason: b.note, confirm: 'DELETE' });
+  if (b.approve && r.type === 'erasure') await adminUsers.archive(adminId, r.uid, { reason: b.note, confirm: 'ARCHIVE' });
   const now = new Date();
   await db().runTransaction(async (tx) => {
     tx.update(ref, { status: b.approve ? 'completed' : 'rejected', decidedBy: adminId, decidedAt: now, decisionNote: b.note });

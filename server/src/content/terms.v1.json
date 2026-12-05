@@ -1,0 +1,137 @@
+{
+  "version": "v1",
+  "title": "Terms and Conditions",
+  "clauses": [
+    {
+      "number": "3.1",
+      "title": "Loan Sanction",
+      "paragraphs": [
+        "Upon successful completion of the required verification and credit assessment, the Lender may issue a sanction letter specifying the approved loan amount, interest rate, tenure, repayment frequency, EMI or instalment amount and other applicable conditions."
+      ]
+    },
+    {
+      "number": "3.2",
+      "title": "Acceptance and Cancellation",
+      "paragraphs": [
+        "The Borrower shall review the sanction letter, KFS, this Agreement and repayment schedule before accepting the loan.",
+        "Before disbursement, the Borrower may request cancellation through the designated application or customer support channel.",
+        "After disbursement, the Borrower may exercise the applicable cooling-off or foreclosure rights in accordance with RBI directions and the loan terms."
+      ]
+    },
+    {
+      "number": "3.3",
+      "title": "Disbursement",
+      "paragraphs": [
+        "The Lender shall disburse the approved loan amount directly into the verified bank account of the Borrower.",
+        "Where the loan is sanctioned for a specific lawful end use, disbursement may be made directly to the relevant end-beneficiary where permitted by applicable regulations.",
+        "SpeedMoney Plus shall not receive, hold or control loan disbursement funds on behalf of the Lender or Borrower.",
+        "The net disbursement amount, processing fee, applicable taxes and other deductions shall be disclosed in the KFS before acceptance."
+      ]
+    },
+    {
+      "number": "3.4",
+      "title": "Interest Rate and Calculation",
+      "paragraphs": [
+        "The loan shall be calculated using the reducing balance method.",
+        "Interest shall be calculated on the outstanding principal amount for the applicable period, using the annual interest rate and day-count convention disclosed in the KFS and loan documentation.",
+        "As principal is repaid, the outstanding principal balance shall reduce and subsequent interest shall be calculated on the reduced balance.",
+        "The applicable interest rate, APR, total interest payable and repayment obligations shall be communicated before acceptance.",
+        "The Lender shall not impose an undisclosed interest rate or additional charges."
+      ]
+    },
+    {
+      "number": "3.5",
+      "title": "Repayment and Instalments",
+      "paragraphs": [
+        "The Borrower may be offered either of the following repayment frequencies, as selected and approved for the particular loan:",
+        "a. Every 15 days; or",
+        "b. Monthly.",
+        "The actual repayment frequency, instalment amount and due dates shall be provided in Schedule B.",
+        "Each instalment may consist of a principal component and an interest component, as calculated under the reducing balance method.",
+        "The Borrower shall repay all instalments on or before their respective due dates."
+      ]
+    },
+    {
+      "number": "3.6",
+      "title": "Electronic Payment Mandate",
+      "paragraphs": [
+        "The Borrower may authorize e-NACH, UPI AutoPay or another legally permitted electronic payment mandate.",
+        "Such authorization shall be obtained separately through the relevant payment system.",
+        "The Borrower shall maintain sufficient funds in the designated bank account for scheduled repayments.",
+        "Cancellation or modification of a payment mandate shall not extinguish the Borrower's underlying repayment obligation.",
+        "The Borrower may request cancellation of the mandate through the applicable banking or payment-system procedure and arrange an alternative permitted repayment method."
+      ]
+    },
+    {
+      "number": "3.7",
+      "title": "Payment Confirmation",
+      "paragraphs": [
+        "Payments shall be made through payment channels authorized by the Lender.",
+        "Repayment shall be credited directly to the Lender's designated account or authorized payment system without routing through a third-party pool account controlled by SpeedMoney Plus.",
+        "The Borrower shall receive appropriate payment confirmation or a receipt for successful transactions."
+      ]
+    },
+    {
+      "number": "3.8",
+      "title": "Delayed Repayment and Penal Charges",
+      "paragraphs": [
+        "If an instalment is not paid by its due date, the Lender may impose disclosed penal charges in accordance with applicable RBI directions.",
+        "Penal charges shall be reasonable, proportionate and based on the Lender's approved policy.",
+        "Penal charges shall not be capitalized or added to the principal for further interest calculation.",
+        "The applicable amount and method of calculation shall be disclosed in the KFS."
+      ]
+    },
+    {
+      "number": "3.9",
+      "title": "Prepayment and Foreclosure",
+      "paragraphs": [
+        "The Borrower may request partial prepayment or full foreclosure of the loan.",
+        "The Lender shall provide the applicable outstanding balance and foreclosure statement.",
+        "Interest shall be calculated up to the relevant repayment or foreclosure date according to the applicable loan terms.",
+        "Any prepayment or foreclosure charge shall be imposed only where legally permissible and disclosed in the KFS and applicable loan documents."
+      ]
+    },
+    {
+      "number": "3.10",
+      "title": "Cooling-Off Period",
+      "paragraphs": [
+        "The Borrower shall have an explicit option to exit the digital loan during the cooling-off period by paying the principal and proportionate APR without penalty, subject to applicable RBI directions.",
+        "The cooling-off period shall be determined by the Lender in accordance with its approved policy and shall not be less than the minimum period prescribed by RBI.",
+        "Any permissible one-time processing fee retained during the cooling-off period shall be disclosed upfront in the KFS."
+      ]
+    },
+    {
+      "number": "3.11",
+      "title": "Events of Default",
+      "paragraphs": [
+        "The following may constitute an event of default:",
+        "a. Failure to repay an instalment by the applicable due date.",
+        "b. Submission of materially false or misleading information.",
+        "c. Fraudulent use of documents or identity information.",
+        "d. Material breach of the Agreement.",
+        "e. Use of loan funds for an unlawful purpose.",
+        "f. Other events expressly disclosed in the sanction letter and permitted by applicable law.",
+        "The Lender may take appropriate lawful action following an event of default, including issuing notices, reporting repayment information to credit bureaus and initiating recovery proceedings."
+      ]
+    },
+    {
+      "number": "3.12",
+      "title": "Loan Recall",
+      "paragraphs": [
+        "The Lender may recall the loan in circumstances permitted by the Agreement and applicable law.",
+        "The Lender shall communicate the reasons for recall and the outstanding amount payable to the Borrower.",
+        "The Borrower shall be provided with the notice and opportunity to remedy the default wherever required under applicable law."
+      ]
+    },
+    {
+      "number": "3.13",
+      "title": "Partial Payments and Settlements",
+      "paragraphs": [
+        "The Lender may accept partial payments, restructuring requests or settlement proposals in accordance with its approved policies.",
+        "The treatment and adjustment of partial payments shall be disclosed to the Borrower.",
+        "Acceptance of a partial payment shall not automatically waive the remaining loan obligation.",
+        "Any settlement or waiver shall require written confirmation from the Lender."
+      ]
+    }
+  ]
+}

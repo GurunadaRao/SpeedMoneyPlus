@@ -33,12 +33,6 @@ class PerformanceApiRepository implements PerformanceRepository {
 
   @override
   Future<Performance> performance({String? month}) async => Performance.fromJson(await _api.get('/api/agent/performance${month == null ? '' : '?month=$month'}'));
-
-  @override
-  Future<Conduct> conduct() async => Conduct.fromJson(await _api.get('/api/agent/conduct'));
-
-  @override
-  Future<Conduct> acknowledgeConduct(String version) async => Conduct.fromJson(await _api.post('/api/agent/conduct/ack', body: {'version': version}));
 }
 
 class CollectionApiRepository implements CollectionRepository {

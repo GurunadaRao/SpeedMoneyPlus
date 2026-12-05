@@ -213,7 +213,7 @@ class LoanDocument {
   final int sizeBytes;
 }
 
-/// A PDF the server generated for the loan (agreement, payout certificate, receipt, closure certificate).
+/// A PDF the server generated for the loan (agreement, disbursement letter, EMI invoice, No Objection Certificate).
 /// `status`: pending | rendering | active | failed | revoked — only stored ones (active/revoked) can be opened.
 class GeneratedDocument {
   const GeneratedDocument({required this.docId, required this.type, required this.title, required this.serial, required this.status, this.generatedAt, this.lastError});
@@ -288,12 +288,22 @@ class BankInfo {
 }
 
 class Disbursement {
-  const Disbursement({this.startedBy, this.confirmedBy, this.utr, this.disbursedAt, this.amountPaise});
+  const Disbursement({this.startedBy, this.confirmedBy, this.utr, this.disbursedAt, this.amountPaise, this.proof});
   final String? startedBy;
   final String? confirmedBy;
   final String? utr;
   final DateTime? disbursedAt;
   final int? amountPaise;
+
+  /// The screenshot / bank advice of the transfer, which the customer also sees. Null until an admin adds it.
+  final PayoutProof? proof;
+}
+
+class PayoutProof {
+  const PayoutProof({required this.mime, this.uploadedAt});
+  final String mime;
+  final DateTime? uploadedAt;
+  bool get isImage => mime.startsWith('image/');
 }
 
 /// The borrower's biodata, read live by the server from their onboarding profile (`applicant` in the detail response).
@@ -409,6 +419,9 @@ class LoanDetail {
         utr: disb['utr'] as String?,
         disbursedAt: _date(disb['disbursedAt']),
         amountPaise: _opt<num>(disb['amountPaise'])?.toInt(),
+        proof: disb['proof'] is Map
+            ? PayoutProof(mime: _map(disb['proof'])['mime'] as String? ?? '', uploadedAt: _date(_map(disb['proof'])['uploadedAt']))
+            : null,
       ),
       agreementSignedAt: _date(_map(root['agreement'])['signedAt']),
       agreementHash: _map(root['agreement'])['kfsHash'] as String?,

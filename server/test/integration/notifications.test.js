@@ -1,5 +1,5 @@
 // Phase 3 M9 (server side): inboxes, push-token lifecycle, the notification matrix, due-soon / overdue reminders.
-// Push delivery itself is functions/ (tested there). Run via: npm run test:emu
+// Push delivery itself: pushDelivery.test.js (and functions/test). Run via: npm run test:emu
 const test = require('node:test');
 const assert = require('node:assert');
 const { EMU, setup, uniq, idem } = require('../helpers/emu');
@@ -75,8 +75,8 @@ test('notifications: inboxes, push tokens, matrix events, reminders', { skip: !E
     expect(await api('POST', '/api/agent/auth/logout', { token: ag.token }), 204);
     assert.equal((await tokens(`agents/${ag.uid}/fcm_tokens`)).length, 0);
 
-    // erasure removes the customer's devices with the rest of their personal data
-    expect(await api('POST', `/api/admin/users/${c.uid}/erase`, { token: A.token, body: { reason: 'Customer asked for erasure', confirm: 'DELETE' } }), 200);
+    // archiving removes the customer's push tokens along with their sign-in
+    expect(await api('POST', `/api/admin/users/${c.uid}/archive`, { token: A.token, body: { reason: 'Customer asked to close the account', confirm: 'ARCHIVE' } }), 200);
     assert.equal((await tokens(`users/${c.uid}/fcm_tokens`)).length, 0);
   });
 

@@ -11,10 +11,13 @@ key.properties
 local.properties
 *.pem
 *.p12
+# Local Firebase data backups hold customer PII: never commit
+backups/
 
 # ── Dependencies, build output, tool state ────────────────────────────────────────────────────
 node_modules/
 build/
+*.apk
 .dart_tool/
 .gradle/
 .idea/

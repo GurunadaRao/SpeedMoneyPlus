@@ -8,7 +8,7 @@ enum NextStep {
   inReview('We’re reviewing your application', 'This usually takes up to 48 hours. We’ll notify you.'),
   addBank('Add your bank account', 'Tell us where to send the money.', actionable: true),
   bankInReview('Verifying your bank account', 'We’re checking your bank details.'),
-  signAgreement('Review and sign your agreement', 'Check the key facts and sign with an OTP.', actionable: true),
+  signAgreement('Review and sign your sanction letter', 'Read the key facts and sanction letter, then sign with an OTP.', actionable: true),
   payout('Sending your money', 'Your payout is being processed.'),
   repaying('Loan active', 'Repay on time to keep your record clean.', actionable: true),
   closed('Loan closed', 'All instalments are paid. Thank you!'),
@@ -49,7 +49,7 @@ enum Milestone {
   documents('Documents'),
   approval('Approval'),
   bank('Bank'),
-  agreement('Agreement'),
+  agreement('Sanction letter'),
   payout('Payout');
 
   const Milestone(this.label);
@@ -67,9 +67,6 @@ int milestonesDone(Loan l) {
   if (c.agreementSigned) n = 5;
   return n;
 }
-
-/// The application can be withdrawn before signing (server: CANNOT_CANCEL otherwise).
-bool canCancel(Loan l) => (l.status == LoanStatus.underReview || l.status == LoanStatus.approved) && !l.checklist.agreementSigned;
 
 // ── Input checks: instant feedback that mirrors the server's validators (the server checks again). ──
 

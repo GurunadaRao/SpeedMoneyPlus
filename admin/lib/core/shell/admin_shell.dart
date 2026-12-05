@@ -10,8 +10,9 @@ import '../../features/auth/presentation/auth_providers.dart';
 import '../../features/console/presentation/console_providers.dart';
 import '../config/app_config.dart';
 import '../router/app_routes.dart';
-import '../theme/app_colors.dart';
-import '../theme/app_text_theme.dart';
+import '../theme/app_semantic_colors.dart';
+import '../theme/app_tokens.dart';
+import '../ui/app_empty_state.dart';
 import '../widgets/brand_logo.dart';
 import 'admin_nav.dart';
 
@@ -20,7 +21,9 @@ const double kDesktopBreakpoint = 900;
 const Duration kRefreshEvery = Duration(seconds: 30);
 const double _sidebarExpanded = 264;
 const double _sidebarCollapsed = 76;
-const _navy = AppColors.primaryDark;
+
+/// Fully rounded (pill) corners for the name chip and count badges.
+const double _pill = 100;
 
 /// Human label for an admin role, shown under the name.
 String roleLabel(String? role) => switch (role) {
@@ -108,10 +111,9 @@ class _AdminShellState extends ConsumerState<AdminShell> {
       loading: () => const Center(child: CircularProgressIndicator()),
       // A rejected session signs out and the router leaves this screen; anything else (offline) can be retried.
       error: (_, _) => Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('Could not load your profile.'),
-          TextButton(onPressed: () => ref.invalidate(adminProfileProvider), child: const Text('Retry')),
-        ]),
+        child: SingleChildScrollView(
+          child: AppErrorState(title: 'Could not load your profile.', retryLabel: 'Retry', onRetry: () => ref.invalidate(adminProfileProvider)),
+        ),
       ),
       data: (_) => widget.child,
     );
@@ -135,50 +137,49 @@ class _AdminShellState extends ConsumerState<AdminShell> {
     required String role,
     required Widget body,
   }) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final divider = Divider(height: 1, thickness: 1, color: cs.outlineVariant);
     return Scaffold(
       key: _scaffoldKey,
-      backgroundColor: AppColors.background,
+      backgroundColor: cs.surface,
       appBar: AppBar(
-        backgroundColor: AppColors.surface,
+        backgroundColor: cs.surfaceContainerLowest,
         elevation: 0,
         scrolledUnderElevation: 0,
         titleSpacing: 0,
-        iconTheme: const IconThemeData(color: _navy),
+        iconTheme: IconThemeData(color: cs.onSurface),
         leading: isDetail
-            ? IconButton(tooltip: 'Back', icon: const Icon(LucideIcons.arrowLeft, size: 20), onPressed: _onBack)
-            : IconButton(tooltip: 'Open menu', icon: const Icon(LucideIcons.menu, size: 20), onPressed: () => _scaffoldKey.currentState?.openDrawer()),
+            ? IconButton(tooltip: 'Back', icon: const Icon(LucideIcons.arrowLeft, size: AppIconSize.md), onPressed: _onBack)
+            : IconButton(tooltip: 'Open menu', icon: const Icon(LucideIcons.menu, size: AppIconSize.md), onPressed: () => _scaffoldKey.currentState?.openDrawer()),
         title: Row(children: [
           Semantics(
             button: true,
             label: 'Go to admin home',
             child: BrandLogo(size: 26, showWordmark: false, onTap: () => _go(AppRoutes.home)),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Semantics(
               header: true,
-              child: Text(title,
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: AppFont.style(fontSize: 16.5, fontWeight: FontWeight.w700, color: _navy)),
+              child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
             ),
           ),
         ]),
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: AppColors.border),
-        ),
+        bottom: PreferredSize(preferredSize: const Size.fromHeight(1), child: divider),
       ),
       drawer: Drawer(
-        backgroundColor: AppColors.surface,
+        backgroundColor: cs.surfaceContainerLowest,
         child: SafeArea(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+              padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.lg, AppSpacing.md, AppSpacing.md),
               child: Semantics(container: true, label: 'Signed in as $name, $role', child: _ProfileRow(name: name, role: role)),
             ),
-            const Divider(height: 1, color: AppColors.border),
+            divider,
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                 children: [
                   for (final section in sections) ...[
                     _SectionLabel(section.title),
@@ -196,14 +197,14 @@ class _AdminShellState extends ConsumerState<AdminShell> {
                 ],
               ),
             ),
-            const Divider(height: 1, color: AppColors.border),
+            divider,
             Padding(
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.all(AppSpacing.sm),
               child: ListTile(
-                dense: true,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                leading: const Icon(LucideIcons.logOut, size: 19, color: AppColors.textSecondary),
-                title: Text('Logout', style: AppFont.style(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+                minTileHeight: AppSizes.touch,
+                shape: const RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
+                leading: Icon(LucideIcons.logOut, size: AppIconSize.md, color: cs.onSurfaceVariant),
+                title: Text('Logout', style: theme.textTheme.labelLarge),
                 onTap: () {
                   Navigator.of(context).pop();
                   _signOut();
@@ -226,16 +227,20 @@ class _AdminShellState extends ConsumerState<AdminShell> {
     required Widget body,
   }) {
     final width = _collapsed ? _sidebarCollapsed : _sidebarExpanded;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final divider = Divider(height: 1, thickness: 1, color: cs.outlineVariant);
+    final edge = BorderSide(color: cs.outlineVariant);
     return Scaffold(
       key: _scaffoldKey,
-      backgroundColor: AppColors.background,
+      backgroundColor: cs.surface,
       body: SafeArea(
         child: Row(children: [
           AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             curve: Curves.easeOutCubic,
             width: width,
-            decoration: const BoxDecoration(color: AppColors.surface, border: Border(right: BorderSide(color: AppColors.border))),
+            decoration: BoxDecoration(color: cs.surfaceContainerLowest, border: Border(right: edge)),
             child: ClipRect(
               child: OverflowBox(
                 alignment: Alignment.topLeft,
@@ -247,50 +252,51 @@ class _AdminShellState extends ConsumerState<AdminShell> {
                     onToggle: () => setState(() => _collapsed = !_collapsed),
                     onLogoTap: () => _go(AppRoutes.home),
                   ),
-                  const Divider(height: 1, color: AppColors.border),
+                  divider,
                   Expanded(
                     child: ListView(
-                      padding: EdgeInsets.fromLTRB(_collapsed ? 14 : 12, 8, _collapsed ? 14 : 12, 8),
+                      // Collapsed: (76 - 48) / 2 = 14 centres the 48 dp tiles.
+                      padding: EdgeInsets.symmetric(horizontal: _collapsed ? 14 : AppSpacing.sm, vertical: AppSpacing.xs),
                       children: [
                         for (final section in sections) ...[
-                          if (_collapsed) const SizedBox(height: 10) else _SectionLabel(section.title),
+                          if (_collapsed) const SizedBox(height: AppSpacing.sm) else _SectionLabel(section.title),
                           for (final e in section.entries)
                             _NavTile(entry: e, selected: e.isSelected(widget.route), collapsed: _collapsed, onTap: () => _go(e.route)),
                         ],
                       ],
                     ),
                   ),
-                  const Divider(height: 1, color: AppColors.border),
+                  divider,
                   Padding(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(AppSpacing.sm),
                     child: _collapsed
                         ? Column(children: [
                             Tooltip(
                               message: name,
-                              child: const CircleAvatar(
+                              child: CircleAvatar(
                                 radius: 18,
-                                backgroundColor: AppColors.primary,
-                                child: Icon(LucideIcons.shieldCheck, size: 18, color: Colors.white),
+                                backgroundColor: cs.primary,
+                                child: Icon(LucideIcons.shieldCheck, size: 18, color: cs.onPrimary),
                               ),
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: AppSpacing.xs),
                             IconButton(
-                              icon: const Icon(LucideIcons.logOut, size: 18, color: AppColors.textSecondary),
+                              icon: Icon(LucideIcons.logOut, size: AppIconSize.md, color: cs.onSurfaceVariant),
                               tooltip: 'Logout',
                               onPressed: _signOut,
                             ),
                           ])
                         : Container(
-                            padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+                            padding: const EdgeInsets.fromLTRB(AppSpacing.sm, AppSpacing.xs, AppSpacing.xxs, AppSpacing.xs),
                             decoration: BoxDecoration(
-                              color: AppColors.surfaceContainerLow,
-                              borderRadius: BorderRadius.circular(AppColors.radiusM),
-                              border: Border.all(color: AppColors.border),
+                              color: cs.surfaceContainerLow,
+                              borderRadius: AppRadius.cardAll,
+                              border: Border.all(color: cs.outlineVariant),
                             ),
                             child: Row(children: [
                               Expanded(child: _ProfileRow(name: name, role: role, compact: true)),
                               IconButton(
-                                icon: const Icon(LucideIcons.logOut, size: 18, color: AppColors.textSecondary),
+                                icon: Icon(LucideIcons.logOut, size: AppIconSize.md, color: cs.onSurfaceVariant),
                                 tooltip: 'Logout',
                                 onPressed: _signOut,
                               ),
@@ -304,47 +310,39 @@ class _AdminShellState extends ConsumerState<AdminShell> {
           Expanded(
             child: Column(children: [
               Container(
-                height: 64,
-                padding: EdgeInsets.only(left: isDetail ? 12 : 28, right: 28),
-                decoration: const BoxDecoration(color: AppColors.surface, border: Border(bottom: BorderSide(color: AppColors.border))),
+                height: AppSizes.appBar,
+                padding: EdgeInsets.only(left: isDetail ? AppSpacing.sm : AppSpacing.lg, right: AppSpacing.lg),
+                decoration: BoxDecoration(color: cs.surfaceContainerLowest, border: Border(bottom: edge)),
                 child: Row(children: [
                   if (isDetail) ...[
-                    IconButton(tooltip: 'Back', icon: const Icon(LucideIcons.arrowLeft, size: 20, color: AppColors.primaryDark), onPressed: _onBack),
-                    const SizedBox(width: 4),
+                    IconButton(tooltip: 'Back', icon: Icon(LucideIcons.arrowLeft, size: AppIconSize.md, color: cs.onSurface), onPressed: _onBack),
+                    const SizedBox(width: AppSpacing.xxs),
                   ],
                   Expanded(
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('${AppConfig.appName} Admin',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppFont.style(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.3, color: AppColors.textMuted)),
-                      const SizedBox(height: 2),
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
                       Semantics(
                         header: true,
-                        child: Text(title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppFont.style(fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: -0.2, color: AppColors.primaryDark)),
+                        child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                       ),
                     ]),
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: AppSpacing.md),
                   Container(
                     padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
                     decoration: BoxDecoration(
-                      color: AppColors.primarySubtle,
-                      borderRadius: BorderRadius.circular(AppColors.radiusPill),
-                      border: Border.all(color: AppColors.border),
+                      color: cs.primaryContainer,
+                      borderRadius: BorderRadius.circular(_pill),
+                      border: Border.all(color: cs.outlineVariant),
                     ),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      const CircleAvatar(radius: 13, backgroundColor: AppColors.primary, child: Icon(LucideIcons.user, size: 14, color: Colors.white)),
-                      const SizedBox(width: 8),
+                      CircleAvatar(radius: 13, backgroundColor: cs.primary, child: Icon(LucideIcons.user, size: 14, color: cs.onPrimary)),
+                      const SizedBox(width: AppSpacing.xs),
                       ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 180),
                         child: Text(name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppFont.style(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.labelMedium?.copyWith(color: cs.onPrimaryContainer)),
                       ),
                     ]),
                   ),
@@ -369,14 +367,15 @@ class _SidebarHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return SizedBox(
-      height: 64,
+      height: AppSizes.appBar,
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: collapsed ? 0 : 16),
+        padding: EdgeInsets.symmetric(horizontal: collapsed ? 0 : AppSpacing.md),
         child: collapsed
             ? Center(
                 child: IconButton(
-                  icon: const Icon(LucideIcons.panelLeftOpen, size: 20, color: AppColors.textSecondary),
+                  icon: Icon(LucideIcons.panelLeftOpen, size: AppIconSize.md, color: muted),
                   tooltip: 'Expand sidebar',
                   onPressed: onToggle,
                 ),
@@ -384,7 +383,7 @@ class _SidebarHeader extends StatelessWidget {
             : Row(children: [
                 Expanded(child: Align(alignment: Alignment.centerLeft, child: BrandLogo(size: 28, onTap: onLogoTap))),
                 IconButton(
-                  icon: const Icon(LucideIcons.panelLeftClose, size: 20, color: AppColors.textSecondary),
+                  icon: Icon(LucideIcons.panelLeftClose, size: AppIconSize.md, color: muted),
                   tooltip: 'Collapse sidebar',
                   onPressed: onToggle,
                 ),
@@ -404,21 +403,20 @@ class _ProfileRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     return Row(children: [
       CircleAvatar(
         radius: compact ? 18 : 22,
-        backgroundColor: AppColors.primary,
-        child: Icon(LucideIcons.shieldCheck, color: Colors.white, size: compact ? 18 : 22),
+        backgroundColor: cs.primary,
+        child: Icon(LucideIcons.shieldCheck, color: cs.onPrimary, size: compact ? 18 : 22),
       ),
-      const SizedBox(width: 12),
+      const SizedBox(width: AppSpacing.sm),
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppFont.style(fontSize: compact ? 12.5 : 14, fontWeight: FontWeight.w800, color: AppColors.primaryDark)),
+          Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(height: 2),
-          Text(role, style: AppFont.style(fontSize: 11, color: AppColors.textSecondary)),
+          Text(role, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
         ]),
       ),
     ]);
@@ -432,9 +430,9 @@ class _SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(12, 16, 12, 6),
+        padding: const EdgeInsets.fromLTRB(AppSpacing.sm, AppSpacing.md, AppSpacing.sm, 6),
         child: Text(title.toUpperCase(),
-            style: AppFont.style(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.1, color: AppColors.textMuted)),
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w700, letterSpacing: 1.1, color: Theme.of(context).colorScheme.onSurfaceVariant)),
       );
 }
 
@@ -447,20 +445,24 @@ class _NavTile extends StatelessWidget {
   final VoidCallback onTap;
 
   /// Tonal (background, text) pair for the count badge; solid when the tile is selected.
-  (Color, Color) _badgeColors() {
-    if (selected) return (AppColors.primary, Colors.white);
+  (Color, Color) _badgeColors(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final app = context.appColors;
+    if (selected) return (cs.primary, cs.onPrimary);
     return switch (entry.tone) {
-      BadgeTone.warning => (AppColors.warningContainer, AppColors.warningText),
-      BadgeTone.success => (AppColors.secondaryContainer, AppColors.onSecondaryContainer),
-      BadgeTone.danger => (AppColors.dangerContainer, AppColors.dangerText),
-      BadgeTone.info => (AppColors.infoContainer, AppColors.infoText),
-      BadgeTone.neutral => (AppColors.surfaceContainer, AppColors.textSecondary),
+      BadgeTone.warning => (app.warningContainer, app.onWarningContainer),
+      BadgeTone.success => (app.successContainer, app.onSuccessContainer),
+      BadgeTone.danger => (cs.errorContainer, cs.onErrorContainer),
+      BadgeTone.info => (cs.tertiaryContainer, cs.onTertiaryContainer),
+      BadgeTone.neutral => (cs.surfaceContainer, cs.onSurfaceVariant),
     };
   }
 
   @override
   Widget build(BuildContext context) {
-    final iconColor = selected ? AppColors.primary : AppColors.textSecondary;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final iconColor = selected ? cs.primary : cs.onSurfaceVariant;
     final badge = entry.badge;
     final label = badge == null ? entry.label : '${entry.label}, $badge items';
 
@@ -476,13 +478,13 @@ class _NavTile extends StatelessWidget {
             excludeSemantics: true,
             child: InkWell(
               onTap: onTap,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: AppRadius.mdAll,
               child: Container(
-                height: 48,
-                width: 48,
+                height: AppSizes.touch,
+                width: AppSizes.touch,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(color: selected ? AppColors.primaryContainer : Colors.transparent, borderRadius: BorderRadius.circular(12)),
-                child: Icon(entry.icon, color: iconColor, size: 20),
+                decoration: BoxDecoration(color: selected ? cs.primaryContainer : Colors.transparent, borderRadius: AppRadius.mdAll),
+                child: Icon(entry.icon, color: iconColor, size: AppIconSize.md),
               ),
             ),
           ),
@@ -490,9 +492,9 @@ class _NavTile extends StatelessWidget {
       );
     }
 
-    final (badgeBg, badgeFg) = _badgeColors();
+    final (badgeBg, badgeFg) = _badgeColors(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
       child: Semantics(
         button: true,
         selected: selected,
@@ -500,34 +502,36 @@ class _NavTile extends StatelessWidget {
         excludeSemantics: true,
         onTap: onTap,
         child: Material(
-          color: selected ? AppColors.primaryContainer : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
+          color: selected ? cs.primaryContainer : Colors.transparent,
+          borderRadius: AppRadius.mdAll,
           child: InkWell(
             onTap: onTap,
-            borderRadius: BorderRadius.circular(12),
-            hoverColor: AppColors.surfaceContainerLow,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-              child: Row(children: [
-                Icon(entry.icon, color: iconColor, size: 19),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(entry.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppFont.style(
-                        fontSize: 13.5,
-                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                        color: selected ? AppColors.primaryDark : AppColors.textSecondary,
-                      )),
-                ),
-                if (badge != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(color: badgeBg, borderRadius: BorderRadius.circular(AppColors.radiusPill)),
-                    child: Text(badge, style: AppFont.style(fontSize: 11.5, fontWeight: FontWeight.w700, color: badgeFg)),
+            borderRadius: AppRadius.mdAll,
+            hoverColor: cs.surfaceContainerLow,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: AppSizes.touch),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
+                child: Row(children: [
+                  Icon(entry.icon, color: iconColor, size: AppIconSize.md),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(entry.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                          color: selected ? cs.onPrimaryContainer : cs.onSurfaceVariant,
+                        )),
                   ),
-              ]),
+                  if (badge != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: 2),
+                      decoration: BoxDecoration(color: badgeBg, borderRadius: BorderRadius.circular(_pill)),
+                      child: Text(badge, style: theme.textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w700, color: badgeFg)),
+                    ),
+                ]),
+              ),
             ),
           ),
         ),

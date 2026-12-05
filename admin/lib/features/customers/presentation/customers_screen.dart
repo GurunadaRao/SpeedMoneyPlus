@@ -7,9 +7,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/auth/admin_permissions.dart';
 import '../../../core/format/money.dart';
+import '../../../core/network/api_client.dart' show ApiException;
 import '../../../core/router/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_text_theme.dart';
 import '../../../core/ui/index.dart';
 import '../../../core/widgets/async_view.dart';
 import '../../auth/presentation/auth_providers.dart';
@@ -21,8 +21,12 @@ import '../domain/customer_models.dart';
 
 final _joined = DateFormat('d MMM yyyy');
 
-/// Account states a customer passes through, for the filter chips and the status pill.
-const customerStatuses = {'onboarding': 'Onboarding', 'pending_kyc': 'Ready to apply', 'active': 'Active', 'suspended': 'Suspended', 'abandoned': 'Abandoned', 'erased': 'Erased'};
+/// Account states a customer passes through, for the filter chips and the status pill. "All" leaves archived customers
+/// out; the Archived chip lists them (with legacy "erased" ones, shown by their own pill).
+const customerStatuses = {'onboarding': 'Onboarding', 'pending_kyc': 'Ready to apply', 'active': 'Active', 'suspended': 'Suspended', 'abandoned': 'Abandoned', 'archived': 'Archived'};
+
+/// Accounts that can no longer sign in: no account controls are offered for them.
+const closedStatuses = {'archived', 'erased'};
 
 /// "User Master Ledger" (archive: AdminUsersScreen): exact 10-digit phone lookup, status chips, customer cards, paging.
 class CustomersScreen extends ConsumerStatefulWidget {
@@ -114,7 +118,9 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
             height: 44,
             child: ListView(scrollDirection: Axis.horizontal, children: [
               _chip('All', null),
-              for (final e in customerStatuses.entries) _chip(e.value, e.key),
+              _chip(customerStatuses['archived']!, 'archived'), // right after All, so it is always in view
+              for (final e in customerStatuses.entries)
+                if (e.key != 'archived') _chip(e.value, e.key),
             ]),
           ),
         ]),
@@ -172,6 +178,7 @@ class StatusPill extends StatelessWidget {
     final tone = switch (status) {
       'active' || 'pending_kyc' => AppBadgeTone.success,
       'suspended' || 'erased' => AppBadgeTone.danger,
+      'archived' => AppBadgeTone.neutral,
       'onboarding' => AppBadgeTone.warning,
       _ => AppBadgeTone.neutral,
     };
@@ -257,9 +264,33 @@ class _CustomerDossierScreenState extends ConsumerState<CustomerDossierScreen> {
     if (reason != null) await _run(() => ref.read(customersRepositoryProvider).setAccess(c.uid, suspend: suspend, reason: reason), suspend ? 'Customer suspended.' : 'Customer reactivated.');
   }
 
-  Future<void> _erase(CustomerItem c) async {
-    final reason = await showEraseDialog(context, name: c.displayName);
-    if (reason != null) await _run(() => ref.read(customersRepositoryProvider).erase(c.uid, reason: reason), 'Personal data erased.');
+  Future<void> _archive(CustomerItem c) async {
+    final reason = await showArchiveDialog(context, name: c.displayName);
+    if (reason == null || !mounted) return;
+    final repo = ref.read(customersRepositoryProvider);
+    try {
+      await repo.archive(c.uid, reason: reason);
+      ref.invalidate(customerDossierProvider(widget.uid));
+      if (mounted) AppToast.success(context, 'Customer archived.');
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.code != 'OPEN_LOAN_EXISTS') return AppToast.error(context, e.message);
+      // The customer has an open loan: say what force archive does to it, then retry with force.
+      final force = await showAppConfirmDialog(
+        context,
+        title: 'Force archive this customer?',
+        message: '${c.displayName} still has an open loan.\n\n'
+            '• If it has not been paid out yet, the application is cancelled.\n'
+            '• If money has been paid out, the loan stays open with its dues, but the customer can no longer sign in '
+            'or pay in the app. Agents can still collect.\n\n'
+            'All records are kept. Their sign-in cannot be restored.',
+        confirmLabel: 'Force archive',
+        destructive: true,
+      );
+      if (force) await _run(() => repo.archive(c.uid, reason: reason, force: true), 'Customer archived (force archive).');
+    } catch (e) {
+      if (mounted) AppToast.error(context, errorText(e));
+    }
   }
 
   @override
@@ -285,9 +316,9 @@ class _CustomerDossierScreenState extends ConsumerState<CustomerDossierScreen> {
               const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(c.displayName, style: AppFont.style(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.primaryDark)),
+                  Text(c.displayName, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
-                  Text([c.phoneMasked, c.emailMasked].whereType<String>().join('  ·  '), style: AppFont.style(fontSize: 12.5, color: AppColors.textSecondary)),
+                  Text([c.phoneMasked, c.emailMasked].whereType<String>().join('  ·  '), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
                   const SizedBox(height: 6),
                   StatusPill(c.accountStatus),
                 ]),
@@ -318,14 +349,14 @@ class _CustomerDossierScreenState extends ConsumerState<CustomerDossierScreen> {
           _Card(
             title: 'Loan Applications (${d.loans.length})',
             child: d.loans.isEmpty
-                ? Text('No loan applications yet.', style: AppFont.style(fontSize: 13, color: AppColors.textMuted))
+                ? Text('No loan applications yet.', style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant))
                 : Column(children: [for (final l in d.loans) ApplicationCard(item: l, onTap: () => context.go(AppRoutes.request(l.loanId)))]),
           ),
           if (canNotary) ...[
             const SizedBox(height: 12),
             NotarySection(uid: c.uid),
           ],
-          if (canManage && c.accountStatus != 'erased') ...[
+          if (canManage && !closedStatuses.contains(c.accountStatus)) ...[
             const SizedBox(height: 12),
             _Card(
               title: 'Account Control',
@@ -338,9 +369,9 @@ class _CustomerDossierScreenState extends ConsumerState<CustomerDossierScreen> {
                 ),
                 AppButton(
                   variant: AppButtonVariant.danger,
-                  onPressed: _busy ? null : () => _erase(c),
-                  icon: LucideIcons.trash2,
-                  label: 'Erase personal data',
+                  onPressed: _busy ? null : () => _archive(c),
+                  icon: LucideIcons.archive,
+                  label: 'Archive customer',
                 ),
               ]),
             ),
@@ -353,29 +384,31 @@ class _CustomerDossierScreenState extends ConsumerState<CustomerDossierScreen> {
 
 String _orDash(String s) => s.isEmpty ? '—' : s;
 
-/// Erasing is permanent: a reason plus typing DELETE.
-Future<String?> showEraseDialog(BuildContext context, {required String name}) => showDialog<String>(
+/// Archiving removes sign-in for good: a reason plus typing ARCHIVE.
+Future<String?> showArchiveDialog(BuildContext context, {required String name}) => showDialog<String>(
       context: context,
       builder: (ctx) {
         final reason = TextEditingController();
         final confirm = TextEditingController();
         return StatefulBuilder(builder: (ctx, setState) {
-          final ok = reason.text.trim().length >= 5 && confirm.text == 'DELETE';
+          final ok = reason.text.trim().length >= 5 && confirm.text == 'ARCHIVE';
           return AlertDialog(
-            title: const Text('Erase personal data?'),
+            title: const Text('Archive this customer?'),
             content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text("This permanently removes $name's personal details. Loan and payment records stay as the law requires. It cannot be undone."),
+              Text('$name will no longer be able to sign in. Their profile, loans and documents are kept and stay visible '
+                  'under the Archived filter. Their mobile number and email are freed: if they register again, they get a '
+                  'new customer account.'),
               const SizedBox(height: 12),
               TextField(controller: reason, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Reason (at least 5 characters)')),
               const SizedBox(height: 8),
-              TextField(controller: confirm, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Type DELETE to confirm')),
+              TextField(controller: confirm, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Type ARCHIVE to confirm')),
             ]),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
               FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
                 onPressed: ok ? () => Navigator.pop(ctx, reason.text.trim()) : null,
-                child: const Text('Erase'),
+                child: const Text('Archive'),
               ),
             ],
           );
@@ -412,9 +445,9 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(children: [
-          Text(label, style: AppFont.style(fontSize: 13, color: AppColors.textSecondary)),
+          Text(label, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           const SizedBox(width: 12),
-          Expanded(child: Text(value, textAlign: TextAlign.end, style: AppFont.style(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary))),
+          Expanded(child: Text(value, textAlign: TextAlign.end, style: Theme.of(context).textTheme.titleSmall)),
         ]),
       );
 }

@@ -63,4 +63,51 @@ void main() {
       expect(t.getSize(find.widgetWithText(FilledButton, label)).height, greaterThanOrEqualTo(44));
     }
   });
+
+  group('AppFormDialog', () {
+    // The page lives in a nested navigator, like the console shell. Closing the dialog must not pop that page.
+    Future<void> open(WidgetTester t, {VoidCallback? onConfirm, bool busy = false}) async {
+      await _pump(
+        t,
+        Navigator(
+          onGenerateRoute: (_) => MaterialPageRoute<void>(
+            builder: (pageContext) => Center(
+              child: TextButton(
+                onPressed: () => showDialog<String>(
+                  context: pageContext,
+                  builder: (dialogContext) =>
+                      AppFormDialog(title: 'Reason', content: const Text('body'), confirmLabel: 'Save', busy: busy, onConfirm: onConfirm),
+                ),
+                child: const Text('page'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.tap(find.text('page'));
+      // A busy dialog shows a spinner that never settles, so pump the open animation by time.
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+    }
+
+    testWidgets('Cancel closes only the dialog, not the page under it', (t) async {
+      await open(t, onConfirm: () {});
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(t.getSize(find.widgetWithText(TextButton, 'Cancel')).height, greaterThanOrEqualTo(44));
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('page'), findsOneWidget, reason: 'the page under the dialog stays');
+    });
+
+    testWidgets('a null onConfirm disables the confirm button', (t) async {
+      await open(t);
+      expect(t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save')).onPressed, isNull);
+    });
+
+    testWidgets('busy disables Cancel', (t) async {
+      await open(t, onConfirm: () {}, busy: true);
+      expect(t.widget<TextButton>(find.widgetWithText(TextButton, 'Cancel')).onPressed, isNull);
+    });
+  });
 }

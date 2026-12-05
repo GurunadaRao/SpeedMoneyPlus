@@ -36,7 +36,7 @@ const DATASETS = {
     label: 'Payments', collection: 'loan_payments',
     fields: {
       paymentId: stored('string', 'Payment'), loanId: stored('string', 'Loan'), amountPaise: stored('money', 'Amount'), channel: stored('string', 'Channel'), status: stored('string', 'Status'),
-      receiptNo: stored('string', 'Receipt'), agentId: stored('string', 'Agent'), createdAt: { ...stored('date', 'Date'), get: (d) => day(d.createdAt) },
+      receiptNo: stored('string', 'Invoice'), agentId: stored('string', 'Agent'), createdAt: { ...stored('date', 'Date'), get: (d) => day(d.createdAt) },
     },
   },
   grievances: {

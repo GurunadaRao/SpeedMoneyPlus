@@ -8,8 +8,8 @@ import '../../../../core/theme/app_text_theme.dart';
 import '../providers/home_state.dart';
 
 /// Displays the "Loan Products" heading and up to four featured product tiles
-/// in a 2x2 layout with shimmer skeletons and bottom-left illustrations,
-/// matching the archive dashboard design.
+/// in a 2x2 layout: white cards with a green bottom rim, icon chip and
+/// bottom-left character art, matching the archive dashboard design.
 class LoanProductsGrid extends ConsumerWidget {
   const LoanProductsGrid({
     super.key,
@@ -132,19 +132,8 @@ class _LoanProductTile extends ConsumerWidget {
   final int index;
   final VoidCallback onTap;
 
-  static const _illustrations = [
-    'assets/images/illustrations/product_badge_1.png',
-    'assets/images/illustrations/product_badge_2.png',
-    'assets/images/illustrations/product_badge_3.png',
-    'assets/images/illustrations/product_badge_4.png',
-  ];
-
-  static const _cardGradients = [
-    [Color(0xFF0B2545), Color(0xFF044E3B)],
-    [Color(0xFF134074), Color(0xFF065F46)],
-    [Color(0xFF1E293B), Color(0xFF064E3B)],
-    [Color(0xFF0F2B48), Color(0xFF004D3A)],
-  ];
+  static const _rimColor = Color(0xFF00785A);
+  static const _ink = Color(0xFF0F172A);
 
   IconData _iconForProduct(String title, String category, int idx) {
     final lower = '${title.toLowerCase()} ${category.toLowerCase()}';
@@ -169,138 +158,133 @@ class _LoanProductTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final cs = Theme.of(context).colorScheme;
     final currency = ref.watch(currencyFormatterProvider);
     final borderRadius = BorderRadius.circular(18);
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     final cardHeight = 168.0 + (textScale > 1.0 ? (textScale - 1.0) * 56.0 : 0.0);
-    final illustration = _illustrations[index % _illustrations.length];
-    final gradient = _cardGradients[index % _cardGradients.length];
+    final description = product.subtitle.trim();
 
+    // Green base peeking out at bottom/right gives the archive's 3D rim.
     return Container(
       height: cardHeight,
-      clipBehavior: Clip.antiAlias,
+      padding: const EdgeInsets.only(right: 1.5, bottom: 3.5),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: gradient,
-        ),
+        color: _rimColor,
         borderRadius: borderRadius,
         boxShadow: [
           BoxShadow(
-            color: cs.shadow.withValues(alpha: 0.12),
-            offset: const Offset(0, 4),
-            blurRadius: 12,
+            color: _ink.withValues(alpha: 0.05),
+            offset: const Offset(0, 3),
+            blurRadius: 8,
           ),
         ],
       ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          // 1. Full-bleed background illustration
-          Positioned.fill(
-            child: Image.asset(
-              illustration,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const SizedBox.shrink(),
-            ),
-          ),
-
-          // 2. Dark scrim overlay for crisp foreground readability
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0.0, 0.45, 1.0],
-                  colors: [
-                    Colors.black.withValues(alpha: 0.10),
-                    const Color(0xFF0B2545).withValues(alpha: 0.48),
-                    const Color(0xFF041C16).withValues(alpha: 0.92),
-                  ],
+      child: Material(
+        color: Colors.white,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: borderRadius,
+          side: const BorderSide(color: Color(0xFFE2E8F0)),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          splashColor: _rimColor.withValues(alpha: 0.08),
+          child: Stack(
+            children: [
+              Positioned(
+                left: 14,
+                bottom: 0,
+                child: Image.asset(
+                  productArtAssets[index % productArtAssets.length],
+                  height: 74,
+                  cacheHeight: 240,
+                  fit: BoxFit.contain,
+                  alignment: Alignment.bottomLeft,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
                 ),
               ),
-            ),
-          ),
-
-          // 3. Title + remaining metadata as overlay
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: borderRadius,
-              splashColor: Colors.white.withValues(alpha: 0.14),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                product.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppFont.style(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: _ink,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Up to ${currency.format(product.maxAmount)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppFont.style(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: const Color(0xFF0A8F63),
+                                ).copyWith(
+                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                              if (description.isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  description,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppFont.style(
+                                    fontSize: 11.5,
+                                    color: AppColors.textMuted,
+                                    height: 1.3,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
                         Container(
-                          width: 30,
-                          height: 30,
+                          width: 32,
+                          height: 32,
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.25),
-                            ),
+                            color: const Color(0xFFEFF4FF),
+                            borderRadius: BorderRadius.circular(9),
                           ),
                           alignment: Alignment.center,
                           child: Icon(
                             _iconForProduct(product.title, product.category, index),
-                            size: 16,
-                            color: Colors.white,
+                            size: 18,
+                            color: const Color(0xFF2F5FD0),
                           ),
                         ),
                       ],
                     ),
                     const Spacer(),
-                    Text(
-                      product.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppFont.style(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                        letterSpacing: -0.2,
+                    const Align(
+                      alignment: Alignment.bottomRight,
+                      child: Padding(
+                        padding: EdgeInsets.only(bottom: 2, right: 2),
+                        child: Icon(LucideIcons.chevronRight, size: 18, color: _ink),
                       ),
-                    ),
-                    const SizedBox(height: 3),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Up to ${currency.format(product.maxAmount)}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppFont.style(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: const Color(0xFF5ED6A4),
-                            ).copyWith(
-                              fontFeatures: const [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                        ),
-                        const Icon(
-                          LucideIcons.chevronRight,
-                          size: 17,
-                          color: Colors.white,
-                        ),
-                      ],
                     ),
                   ],
                 ),
               ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

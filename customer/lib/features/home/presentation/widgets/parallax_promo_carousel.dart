@@ -219,6 +219,7 @@ class _ParallaxPromoCarouselState extends ConsumerState<ParallaxPromoCarousel> {
     }
     return _BannerParallaxCard(
       banner: item.banner!,
+      index: realIndex,
       pageOffset: pageOffset,
       onTap: () => widget.onBannerTap(item.banner!),
     );
@@ -539,47 +540,18 @@ class _CarouselCardTheme {
   final Color amountColor;
   final Color ctaTextColor;
 
-  static _CarouselCardTheme forIndex(int index) {
-    const themes = [
-      _CarouselCardTheme(
-        gradientColors: [Color(0xFF0F2B48), Color(0xFF0A1D33), Color(0xFF040E1B)],
-        borderColor: Color(0xFF38BDF8),
-        glowColor: Color(0xFF0284C7),
-        tagBg: Color(0xFF0E3866),
-        tagText: Color(0xFF7DD3FC),
-        amountColor: Color(0xFF38BDF8),
-        ctaTextColor: Color(0xFF0A1D33),
-      ),
-      _CarouselCardTheme(
-        gradientColors: [Color(0xFF5A2E0A), Color(0xFF783D0C), Color(0xFF331704)],
-        borderColor: Color(0xFFFBBF24),
-        glowColor: Color(0xFFD97706),
-        tagBg: Color(0xFF6B3308),
-        tagText: Color(0xFFFDE68A),
-        amountColor: Color(0xFFFBBF24),
-        ctaTextColor: Color(0xFF783D0C),
-      ),
-      _CarouselCardTheme(
-        gradientColors: [Color(0xFF1E1B4B), Color(0xFF2E1065), Color(0xFF0E0D25)],
-        borderColor: Color(0xFFA78BFA),
-        glowColor: Color(0xFF7C3AED),
-        tagBg: Color(0xFF3B1E78),
-        tagText: Color(0xFFDDD6FE),
-        amountColor: Color(0xFFA78BFA),
-        ctaTextColor: Color(0xFF2E1065),
-      ),
-      _CarouselCardTheme(
-        gradientColors: [Color(0xFF1E293B), Color(0xFF0F172A), Color(0xFF020617)],
-        borderColor: Color(0xFF34D399),
-        glowColor: Color(0xFF059669),
-        tagBg: Color(0xFF064E3B),
-        tagText: Color(0xFF6EE7B7),
-        amountColor: Color(0xFF34D399),
-        ctaTextColor: Color(0xFF0F172A),
-      ),
-    ];
-    return themes[index % themes.length];
-  }
+  /// Loan product cards all use the purple theme (the banner and active-loan cards keep their own colours).
+  static const purple = _CarouselCardTheme(
+    gradientColors: [Color(0xFF1E1B4B), Color(0xFF2E1065), Color(0xFF0E0D25)],
+    borderColor: Color(0xFFA78BFA),
+    glowColor: Color(0xFF7C3AED),
+    tagBg: Color(0xFF3B1E78),
+    tagText: Color(0xFFDDD6FE),
+    amountColor: Color(0xFFA78BFA),
+    ctaTextColor: Color(0xFF2E1065),
+  );
+
+  static _CarouselCardTheme forIndex(int _) => purple;
 }
 
 class _LoanProductParallaxCard extends ConsumerWidget {
@@ -594,13 +566,6 @@ class _LoanProductParallaxCard extends ConsumerWidget {
   final int index;
   final double pageOffset;
   final VoidCallback onTap;
-
-  static const _badgeAssets = [
-    'assets/images/illustrations/product_badge_1.png',
-    'assets/images/illustrations/product_badge_2.png',
-    'assets/images/illustrations/product_badge_3.png',
-    'assets/images/illustrations/product_badge_4.png',
-  ];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -683,13 +648,14 @@ class _LoanProductParallaxCard extends ConsumerWidget {
                 end: 10 - bgTranslation,
                 top: 8,
                 bottom: 8,
-                width: 120,
+                width: 140,
                 child: Align(
                   alignment: AlignmentDirectional.centerEnd,
                   child: Image.asset(
-                    _badgeAssets[index % _badgeAssets.length],
-                    height: 92,
+                    productArtAssets[index % productArtAssets.length],
+                    cacheHeight: 420,
                     fit: BoxFit.contain,
+                    alignment: AlignmentDirectional.centerEnd,
                     errorBuilder: (_, _, _) => _fallbackGraphic(theme),
                   ),
                 ),
@@ -703,7 +669,7 @@ class _LoanProductParallaxCard extends ConsumerWidget {
                     borderRadius: BorderRadius.circular(18),
                     splashColor: Colors.white.withValues(alpha: 0.12),
                     child: Padding(
-                      padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 128, 10),
+                      padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 140, 10),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -859,11 +825,13 @@ class _LoanProductParallaxCard extends ConsumerWidget {
 class _BannerParallaxCard extends StatelessWidget {
   const _BannerParallaxCard({
     required this.banner,
+    required this.index,
     required this.pageOffset,
     required this.onTap,
   });
 
   final HomeBannerItem banner;
+  final int index;
   final double pageOffset;
   final VoidCallback onTap;
 
@@ -873,6 +841,7 @@ class _BannerParallaxCard extends StatelessWidget {
     final scale = 1.0 - (absOffset * 0.07);
     final bgTranslation = pageOffset * 48.0;
     final fgTranslation = pageOffset * -12.0;
+    // ponytail: banners use the shared product art, not banner.imageUrl (admin uploads are full-bleed); add a cutout upload to use them.
 
     return Transform.scale(
       scale: scale,
@@ -881,6 +850,7 @@ class _BannerParallaxCard extends StatelessWidget {
         margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.22), width: 1.2), // same border as the product cards
           boxShadow: [
             BoxShadow(
               color: const Color(0xFF0F172A).withValues(alpha: 0.12),
@@ -943,31 +913,20 @@ class _BannerParallaxCard extends StatelessWidget {
                   ),
                 ),
               ),
-              if (banner.imageUrl != null)
-                Positioned.fill(
-                  left: -28 + bgTranslation,
-                  right: -28 - bgTranslation,
-                  child: Image.network(
-                    banner.imageUrl!,
-                    fit: BoxFit.cover,
-                    // A picture that fails to load leaves the brand gradient underneath.
+              // Banner picture sits on the right half, like the product slides.
+              PositionedDirectional(
+                  end: 10 - pageOffset * 36.0,
+                  top: 8,
+                  bottom: 8,
+                  width: 140,
+                  child: Image.asset(
+                    productArtAssets[index % productArtAssets.length],
+                    cacheHeight: 420,
+                    fit: BoxFit.contain,
+                    alignment: AlignmentDirectional.centerEnd,
                     errorBuilder: (_, _, _) => const SizedBox.shrink(),
                   ),
                 ),
-              Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: const [0.0, 0.40, 1.0],
-                    colors: [
-                      Colors.transparent,
-                      const Color(0xFF031127).withValues(alpha: 0.45),
-                      const Color(0xFF020617).withValues(alpha: 0.92),
-                    ],
-                  ),
-                ),
-              ),
               Transform.translate(
                 offset: Offset(fgTranslation, 0),
                 child: Material(
@@ -977,94 +936,79 @@ class _BannerParallaxCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(18),
                     splashColor: Colors.white.withValues(alpha: 0.15),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
-                      ),
+                      padding: EdgeInsetsDirectional.fromSTEB(16, 14, 150, 14),
                       child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (banner.badgeText.isNotEmpty) ...[
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.primary,
-                                          borderRadius: BorderRadius.circular(100),
-                                        ),
-                                        child: Text(
-                                          banner.badgeText,
-                                          style: AppFont.style(fontSize: 9.5, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 0.4),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                    ],
-                                    Text(
-                                      banner.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppFont.style(
-                                        fontSize: 16.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: Colors.white,
-                                        letterSpacing: -0.3,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      banner.subtitle,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppFont.style(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w500,
-                                        color: Colors.white.withValues(alpha: 0.88),
-                                        height: 1.25,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                          if (banner.badgeText.isNotEmpty) ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary,
+                                borderRadius: BorderRadius.circular(100),
                               ),
-                              const SizedBox(width: 12),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 5.5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(18),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      banner.actionLabel.isNotEmpty
-                                          ? banner.actionLabel
-                                          : 'Explore',
-                                      style: AppFont.style(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.secondary,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    const Icon(
-                                      LucideIcons.chevronRight,
-                                      size: 13,
-                                      color: AppColors.secondary,
-                                    ),
-                                  ],
-                                ),
+                              child: Text(
+                                banner.badgeText,
+                                style: AppFont.style(fontSize: 9.5, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 0.4),
                               ),
-                            ],
+                            ),
+                            const SizedBox(height: 6),
+                          ],
+                          Text(
+                            banner.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppFont.style(
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                              letterSpacing: -0.3,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            banner.subtitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppFont.style(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                              color: Colors.white.withValues(alpha: 0.88),
+                              height: 1.25,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 5.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  banner.actionLabel.isNotEmpty
+                                      ? banner.actionLabel
+                                      : 'Explore',
+                                  style: AppFont.style(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.secondary,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                const Icon(
+                                  LucideIcons.chevronRight,
+                                  size: 13,
+                                  color: AppColors.secondary,
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),

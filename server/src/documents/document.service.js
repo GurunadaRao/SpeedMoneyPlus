@@ -1,5 +1,5 @@
-// Generated documents (Phase 3 M3/M4): loan agreement, disbursement certificate, payment receipt, closure certificate.
-//   documents/{gen_…} = { docId, type, loanId, uid, paymentId|null, serial, verifyId, templateVersion,
+// Generated documents (Phase 3 M3/M4): loan agreement, disbursement letter, EMI invoice, No Objection Certificate.
+//   documents/{gen_…} = { docId, type, loanId, uid, paymentId|null, receiptNo|null, serial, verifyId, templateVersion,
 //       status: pending | rendering | active | failed | revoked, attempts, nextAttemptAt, leaseUntil, lastError,
 //       contentHash, sha256, signature, storageId, sizeBytes, generatedAt, revokedAt, revokedBy, revokeReason, createdAt }
 // Pipeline: the business transaction queues the record (enqueue, same transaction as the event, so it can never be
@@ -26,13 +26,13 @@ const docRef = (id) => col().doc(id);
 function enqueue(tx, loan, items, now = new Date()) {
   let seq = loan.docSeq || 0;
   const ids = [];
-  for (const { type, paymentId = null } of items) {
-    if (!TYPES[type]) throw new Error(`unknown document type ${type}`);
+  for (const { type, paymentId = null, receiptNo = null } of items) {
+    if (!TYPES[type] || TYPES[type].legacy) throw new Error(`unknown document type ${type}`);
     seq += 1;
     const docId = newId('gen');
     ids.push(docId);
     tx.create(docRef(docId), {
-      docId, type, loanId: loan.loanId, uid: loan.uid, paymentId, serial: `SM-${loan.loanId.slice(-8).toUpperCase()}-${String(seq).padStart(3, '0')}`,
+      docId, type, loanId: loan.loanId, uid: loan.uid, paymentId, receiptNo, serial: `SM-${loan.loanId.slice(-8).toUpperCase()}-${String(seq).padStart(3, '0')}`,
       verifyId: newVerifyId(), templateVersion: TYPES[type].version, status: 'pending', attempts: 0, nextAttemptAt: now, leaseUntil: null,
       lastError: null, createdAt: now,
     });
@@ -76,9 +76,27 @@ async function listOwn(uid, loanId) {
   return { documents: (await loanDocs(loanId)).map(customerView) };
 }
 
+// The file's name, <id>_<type>.pdf: SMLK7Q2M9X4P_e-sign.pdf, SMLK7Q2M9X4P_disbursement.pdf, SMLK7Q2M9X4P_closure.pdf,
+// and RC7Q2M9X4PK3HV8_emi-invoice.pdf for an EMI invoice (one per payment, so the invoice number). Ids only, no personal data.
+// Invoices queued before receiptNo was stored on the document fall back to the serial.
+const fileName = (d) => { const t = TYPES[d.type]; return `${t.by ? d[t.by] ?? d.serial : d.loanId}_${t.file}.pdf`; };
+
+// With a public address (PUBLIC_URL / DEV_PUBLIC_URL) the link points at this server, which serves the file under its
+// readable name (serveFile).
 async function link(d) {
   const ttl = config.documents.downloadUrlTtlSec;
-  return { url: await getDocStore().signedUrl(d.storageId, ttl), expiresAt: new Date(Date.now() + ttl * 1000).toISOString() };
+  const links = require('../files/links'); // lazy: links requires this module back
+  const url = links.enabled() ? links.url('gdoc', d.docId, 'GET', ttl) : await getDocStore().signedUrl(d.storageId, ttl);
+  return { url, expiresAt: new Date(Date.now() + ttl * 1000).toISOString() };
+}
+
+// Behind a signed `gdoc` link (files/links.js): access was checked when the link was issued.
+async function serveFile(docId) {
+  if (!ID('gen').test(docId)) return null;
+  const d = (await docRef(docId).get()).data();
+  if (!d?.storageId) return null;
+  const buf = await getDocStore().read(d.storageId);
+  return buf && { buf, name: fileName(d) };
 }
 
 async function downloadOwn(uid, docId) {
@@ -143,4 +161,4 @@ const docIdParam = (v) => {
   return v;
 };
 
-module.exports = { enqueue, readForRevoke, revokeInTx, listOwn, downloadOwn, listForLoan, downloadStaff, retry, verify, docIdParam };
+module.exports = { enqueue, readForRevoke, revokeInTx, listOwn, downloadOwn, listForLoan, downloadStaff, retry, verify, docIdParam, fileName, serveFile };

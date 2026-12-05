@@ -1,0 +1,14 @@
+<p>Received with thanks from <b>{{borrower}}</b> towards loan {{loanId}}.</p>
+<table class="kv">
+  <tr class="total"><td>Amount received</td><td>{{amount}}</td></tr>
+  <tr><td>Received on</td><td>{{paidAt}}</td></tr>
+  <tr><td>Paid by</td><td>{{channel}}</td></tr>
+  <tr><td>Receipt number</td><td>{{receiptNo}}</td></tr>
+  <tr><td>Transaction reference</td><td>{{reference}}</td></tr>
+</table>
+<h2>Applied to</h2>
+<table>
+  <tr><th>Instalment</th><th class="num">Amount</th></tr>
+  {{{allocationRows}}}
+</table>
+{{{carryNote}}}

@@ -1,4 +1,4 @@
-// /api/documents: the customer's generated documents (agreement, payout certificate, receipts, closure certificate).
+// /api/documents: the customer's generated documents (agreement, disbursement letter, EMI invoices, No Objection Certificate).
 // Downloads are short-lived signed links; reading stays open to suspended accounts.
 const router = require('express').Router();
 const { z } = require('zod');

@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Debug builds only: the local server and the Firebase Auth emulator are plain http over `adb reverse`
+         (without this, Firebase Auth's native SDK cannot reach 127.0.0.1:9199). Release builds stay https-only. -->
+    <application android:usesCleartextTraffic="true" />
 </manifest>

@@ -24,12 +24,47 @@ class PortfolioLoan {
       );
 }
 
+/// Where a loan sits in the agent's collection queue.
+enum DueBucket {
+  overdue('Overdue'),
+  dueNow('Due now'),
+  upcoming('Upcoming');
+
+  const DueBucket(this.label);
+  final String label;
+}
+
+extension PortfolioLoanBucket on PortfolioLoan {
+  /// The server marks overdue (next due date before today, IST); a next due date of [today] (`YYYY-MM-DD`) or earlier is due now.
+  DueBucket bucketOn(String today) {
+    if (overdue) return DueBucket.overdue;
+    final due = nextDueDate;
+    return due != null && due.compareTo(today) <= 0 ? DueBucket.dueNow : DueBucket.upcoming;
+  }
+
+  String get displayName => borrowerName.isEmpty ? loanId : borrowerName;
+}
+
 class Portfolio {
   const Portfolio({required this.cashInHandPaise, required this.loans});
   final int cashInHandPaise;
   final List<PortfolioLoan> loans;
 
   factory Portfolio.fromJson(Map<String, dynamic> j) => Portfolio(cashInHandPaise: _i(j['cashInHandPaise']), loans: _list(j['loans']).map(PortfolioLoan.fromJson).toList());
+
+  int get outstandingPaise => loans.fold(0, (s, l) => s + l.outstandingPaise);
+
+  /// Loans in [bucket] (all when null) whose name, loan id or phone contains [query]; overdue first, then by next due date.
+  List<PortfolioLoan> filter({required String today, DueBucket? bucket, String query = ''}) {
+    final q = query.trim().toLowerCase();
+    bool matches(PortfolioLoan l) =>
+        q.isEmpty || l.borrowerName.toLowerCase().contains(q) || l.loanId.toLowerCase().contains(q) || l.phoneMasked.contains(q);
+    return loans.where((l) => (bucket == null || l.bucketOn(today) == bucket) && matches(l)).toList()
+      ..sort((a, b) {
+        final byBucket = a.bucketOn(today).index - b.bucketOn(today).index;
+        return byBucket != 0 ? byBucket : (a.nextDueDate ?? '9999').compareTo(b.nextDueDate ?? '9999');
+      });
+  }
 }
 
 class Instalment {
@@ -277,15 +312,6 @@ class Performance {
             ),
     );
   }
-}
-
-class Conduct {
-  const Conduct({required this.version, required this.acknowledged, this.ackedAt});
-  final String version;
-  final bool acknowledged;
-  final String? ackedAt;
-
-  factory Conduct.fromJson(Map<String, dynamic> j) => Conduct(version: j['version'] as String? ?? '', acknowledged: j['acknowledged'] == true, ackedAt: j['ackedAt'] as String?);
 }
 
 // ── Collections and handovers ──

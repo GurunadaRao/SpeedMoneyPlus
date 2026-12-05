@@ -153,7 +153,7 @@ class AboutAppScreen extends ConsumerWidget {
                         ),
                         const _CapabilityItem(
                           icon: LucideIcons.receiptText,
-                          text: 'Download payment receipts for every transaction.',
+                          text: 'Download an EMI invoice for every payment.',
                         ),
                         const _CapabilityItem(
                           icon: LucideIcons.userCheck,

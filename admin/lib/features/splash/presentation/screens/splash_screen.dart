@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/state/app_state.dart';
+import '../../../../core/ui/app_state_view.dart';
 import '../../../../core/widgets/brand_logo.dart';
 
 /// Minimal splash (archive design): the centered brand mark fades and scales in on white, then the router takes over
@@ -27,6 +28,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with SingleTickerPr
   void initState() {
     super.initState();
     _timer; // start the countdown
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) precacheStateIllustrations(context);
+    });
   }
 
   void _done() {

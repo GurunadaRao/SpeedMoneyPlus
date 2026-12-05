@@ -11,8 +11,10 @@ const schema = z.object({
   MSG91_WIDGET_TOKEN: z.string().optional(), // widget "tokenAuth"
   MSG91_AUTHKEY: z.string().optional(),
   ALLOW_DEV_OTP_BYPASS: z.string().optional(),
+  REFERRAL_REQUIRED: z.enum(['true', 'false']).optional(), // default true; 'false' only for test fixtures
   DEV_RELAX_LIMITS: z.string().optional(),
   ENABLE_JOBS: z.string().optional(),
+  PUSH_DELIVERY: z.enum(['on', 'off']).optional(), // phone pushes from this server; default on, off with the emulators
   JOBS_SECRET: z.string().min(32).optional(), // enables POST /internal/jobs/:name for Cloud Scheduler
   MESSAGING_WEBHOOK_SECRET: z.string().min(16).optional(), // HMAC key for SMS/email/WhatsApp delivery receipts; the endpoint is off without it
   MANDATE_WEBHOOK_SECRET: z.string().min(16).optional(), // HMAC key for auto-debit (NACH) callbacks; the endpoint is off without it
@@ -31,9 +33,12 @@ const schema = z.object({
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().min(16).optional(),
+  // The merchant UPI ID inside Razorpay's QR codes: lets the app open GPay/PhonePe/Paytm with the QR's payment filled in.
+  UPI_PAYEE_VPA: z.string().trim().regex(/^[A-Za-z0-9._-]{2,256}@[A-Za-z0-9.-]{2,64}$/).optional(),
+  UPI_PAYEE_NAME: z.string().trim().min(1).max(50).optional(),
   PII_KEYS: z.string().optional(),
   PII_ACTIVE_KEY: z.coerce.number().int().positive().optional(),
-  // Generated PDFs (agreement, payout certificate, receipts, closure certificate). `memory` is for tests/dev only.
+  // Generated PDFs (agreement, disbursement letter, EMI invoices, No Objection Certificate). `memory` is for tests/dev only.
   DOC_STORE: z.enum(['memory', 'cloudinary']).default('memory'),
   CLOUDINARY_URL: z.string().regex(/^cloudinary:\/\//).optional(), // cloudinary://<api_key>:<api_secret>@<cloud_name>
   // …or the same three values separately (as the Cloudinary console shows them).
@@ -126,6 +131,9 @@ module.exports = {
   // In-process scheduled jobs (grant expiry, stale pending, abandoned sessions). Off by default:
   // abandonSessions deletes Firebase Auth users, so enable deliberately.
   enableJobs: env.ENABLE_JOBS === 'true',
+  // Send FCM pushes for new notifications from this process (src/notifications/pushDelivery.js). Off by default with
+  // the emulators: there is no FCM emulator, so sends would fail against the demo project.
+  pushDelivery: env.PUSH_DELIVERY ? env.PUSH_DELIVERY === 'on' : !usingEmulator,
   jobsSecret: env.JOBS_SECRET,
   messagingWebhookSecret: env.MESSAGING_WEBHOOK_SECRET,
   mandateWebhookSecret: env.MANDATE_WEBHOOK_SECRET,
@@ -133,6 +141,10 @@ module.exports = {
   payments: {
     gateway: env.PAYMENT_GATEWAY, keyId: env.RAZORPAY_KEY_ID || 'rzp_test_fake', keySecret: env.RAZORPAY_KEY_SECRET,
     webhookSecret: env.RAZORPAY_WEBHOOK_SECRET || 'dev-webhook-secret-not-for-production', // the fallback only exists outside production (guarded above)
+    // UPI app links only with LIVE keys: the payee is the live merchant, and a link to it carrying a test QR's reference
+    // would move real money that no order matches.
+    upiPayee: env.PAYMENT_GATEWAY === 'razorpay' && String(env.RAZORPAY_KEY_ID).startsWith('rzp_live_') && env.UPI_PAYEE_VPA
+      ? { vpa: env.UPI_PAYEE_VPA, name: env.UPI_PAYEE_NAME || 'SpeedMoney' } : null,
   },
   payoutSeparation: env.PAYOUT_SEPARATION === 'true',
   fileStore: env.FILE_STORE,
@@ -181,6 +193,7 @@ module.exports = {
     reapplyCooldownDays: 30,
     maxRejections: 3,
     referralStartsPerDay: 5,
+    referralRequired: env.REFERRAL_REQUIRED !== 'false', // every application needs a verified referrer (off only in tests)
     referralMaxResends: 3,
     referralVerifiedValidMin: 60, // a verified referral must be attached to a loan within this window
     referralUnattachedTtlHours: 24,

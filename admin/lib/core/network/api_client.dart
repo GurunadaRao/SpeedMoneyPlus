@@ -23,7 +23,7 @@ class ApiException implements Exception {
   /// Copy the UI can show as-is. The server only returns codes, never display text.
   /// One generic message for every credential failure: the server deliberately does not say which part was wrong.
   String get message {
-    final base = _messages[code] ?? 'Something went wrong. Please try again.';
+    final base = _messages[code] ?? _readable();
     final detail = extra['detail'];
     if (code == 'SIGN_IN_FAILED' && detail != null) return '$base ($detail)';
     final rule = extra['rule'];
@@ -31,10 +31,30 @@ class ApiException implements Exception {
     return base;
   }
 
+  /// A code without its own message still says why (OPEN_LOAN_EXISTS → "Open loan exists."). Only a real server
+  /// failure, or a reply without a code, gets the generic line.
+  String _readable() {
+    if (status >= 500 || code.isEmpty || code == 'INTERNAL') return 'Something went wrong. Please try again.';
+    final words = code.toLowerCase().replaceAll('_', ' ');
+    return '${words[0].toUpperCase()}${words.substring(1)}.';
+  }
+
   @override
   String toString() => 'ApiException($status, $code)';
 
   static const _messages = {
+    'OPEN_LOAN_EXISTS': 'This customer still has an open loan (in review, approved or being repaid). They can be archived only after that loan is closed, rejected or cancelled.',
+    'ACCOUNT_ERASED': "This customer's personal data has already been erased.",
+    'ACCOUNT_ARCHIVED': 'This customer is archived: they can no longer sign in.',
+    'USER_NOT_FOUND': 'That customer was not found.',
+    'CANNOT_CHANGE_SELF': 'You cannot change your own account. Ask another super admin.',
+    'CANNOT_RESET_OWN': 'You cannot reset your own account here. Ask another super admin.',
+    'LAST_SUPER_ADMIN': 'This is the last super admin. Add another super admin first.',
+    'DOCUMENT_NOT_READY': 'This document is still being prepared. Try again in a minute.',
+    'DOCUMENT_REVOKED': 'This document was revoked (for example, its payment was reversed).',
+    'DOCUMENT_NOT_FAILED': 'Only a document that failed can be retried.',
+    'NO_SNAPSHOT': 'No accounting snapshot exists for this period yet.',
+    'NO_PROOF': 'No payout proof has been added for this loan.',
     'NETWORK': 'Cannot reach SpeedMoney. Check your connection and try again.',
     'INVALID_CREDENTIALS': 'Incorrect email or password. After repeated failures the account is locked for a while.',
     'ACCOUNT_DISABLED': 'This admin account is disabled. Contact a super admin.',
@@ -66,11 +86,11 @@ class ApiException implements Exception {
     'NOT_AT_BANK_STAGE': 'This loan is not at the bank-verification stage.',
     'BANK_NOT_SUBMITTED': 'The customer has not submitted bank details yet.',
     'ALREADY_VERIFIED': 'Already verified.',
-    'DISBURSEMENT_NOT_READY': 'KYC, bank verification and the signed agreement must all be complete first.',
+    'DISBURSEMENT_NOT_READY': 'KYC, bank verification and the signed sanction letter must all be complete first.',
     'ALREADY_STARTED': 'The payout was already started.',
     'NOT_STARTED': 'Start the payout first.',
     'SEPARATION_OF_DUTIES': 'A different person must confirm this payout (not the one who started it or verified the bank details).',
-    'AMOUNT_MISMATCH': 'The amount must equal the net payout in the signed agreement.',
+    'AMOUNT_MISMATCH': 'The amount must equal the net payout in the signed sanction letter.',
     'UTR_ALREADY_USED': 'That UTR was already used for another loan.',
     'DISBURSEMENT_IN_PROGRESS': 'A payout was already started, so this loan cannot be rejected.',
     'LOAN_NOT_ACTIVE': 'This loan is not active.',

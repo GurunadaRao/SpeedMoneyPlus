@@ -1,7 +1,7 @@
 // FCM device tokens (Phase 3 M9). One document per device under the owner, keyed by a hash of the token:
 //   users/{uid}/fcm_tokens/{h} · agents/{id}/fcm_tokens/{h} · admins/{id}/fcm_tokens/{h}
 //   = { token, platform, ownerKind: customer|agent|admin, ownerId, updatedAt }
-// The push sender (functions/) reads them and deletes tokens FCM reports as dead. Apps delete theirs on sign-out
+// The push sender (src/notifications/push.js, run by this server and/or functions/) reads them and deletes tokens FCM reports as dead. Apps delete theirs on sign-out
 // (DELETE …/push-token); staff sign-out and customer erasure delete them all.
 const crypto = require('node:crypto');
 const { z } = require('zod');

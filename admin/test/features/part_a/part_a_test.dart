@@ -182,14 +182,14 @@ void main() {
   });
 
   group('data requests', () {
-    testWidgets('approving an erasure needs a note, then calls the server', (tester) async {
+    testWidgets('approving an erasure (archives the customer) needs a note, then calls the server', (tester) async {
       final repo = _FakeService();
       await _pump(tester, const DataRequestsScreen(), adminA, [serviceRepositoryProvider.overrideWithValue(repo)]);
       expect(find.text('Erasure'), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, 'Approve and erase'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Approve and archive'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).last, 'Identity verified by phone');
-      await tester.tap(find.widgetWithText(FilledButton, 'Erase'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Archive'));
       await tester.pumpAndSettle();
       expect(repo.calls, ['decide:true:Identity verified by phone']);
     });

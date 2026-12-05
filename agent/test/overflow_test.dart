@@ -1,3 +1,4 @@
+import 'package:agent/core/shell/agent_shell.dart';
 import 'package:agent/core/theme/app_theme.dart';
 import 'package:agent/features/auth/presentation/login_screen.dart';
 import 'package:agent/features/field/domain/field_models.dart';
@@ -50,14 +51,18 @@ void _noOverflow(String name, Widget Function() screen, {FieldFake? Function()? 
 void main() {
   _noOverflow('login', () => const LoginScreen());
   _noOverflow('home', () => const Scaffold(body: HomeScreen()));
-  _noOverflow('loans list', () => const Scaffold(body: LoansScreen()));
+  _noOverflow('collect queues', () => const Scaffold(body: CollectQueueScreen()));
+  _noOverflow('customers', () => const Scaffold(body: CustomersScreen()));
   _noOverflow('loan detail (long name + address)', () => const LoanDetailScreen(loanId: 'ln_1'),
       fake: () => FieldFake()..loanValue = sampleLoan(name: _longName, address: _address));
-  _noOverflow('follow-ups', () => const FollowUpsScreen());
-  _noOverflow('performance', () => const PerformanceScreen());
+  _noOverflow('follow-ups', () => const Scaffold(body: FollowUpsScreen()));
+  _noOverflow('performance', () => const Scaffold(body: PerformanceScreen()));
   _noOverflow('profile', () => const Scaffold(body: ProfileScreen()));
   _noOverflow('handovers', () => const Scaffold(body: HandoversScreen()));
-  _noOverflow('conduct', () => const ConductScreen());
+  _noOverflow('drawer (long name)', () => const AgentShell(location: '/dashboard', child: HomeScreen()), act: (t) async {
+    await t.tap(find.byTooltip('Open navigation menu'));
+    await t.pumpAndSettle();
+  });
   _noOverflow('visit (promised)', () => const VisitScreen(loanId: 'ln_1'), act: (t) async {
     await t.tap(find.byType(DropdownButtonFormField<VisitOutcome>));
     await t.pumpAndSettle();

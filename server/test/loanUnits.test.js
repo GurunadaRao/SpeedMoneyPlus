@@ -162,3 +162,23 @@ test('config: production refuses dev-only settings', () => {
   assert.match(run(noCloud), /CLOUDINARY_URL \(or CLOUDINARY_CLOUD_NAME \+ CLOUDINARY_API_KEY \+ CLOUDINARY_API_SECRET\) is required/);
   assert.equal(run({ NODE_ENV: 'development' }), 'ok', 'local development needs none of this');
 });
+
+test('UPI app links: the QR\'s own payment (as the archived app), and only with a live payee', () => {
+  const { upiLinks } = require('../src/loans/payments.service');
+  const l = upiLinks('qr_Abc123XyZ', 216_667, { vpa: 'merchant.rzp@rxairtel', name: 'Speed Money' });
+  const q = 'am=2166.67&cu=INR&mc=7338&mode=22&pa=merchant.rzp@rxairtel&pn=Speed%20Money&tn=Payment%20To%20Speed%20Money&tr=Abc123XyZqrv2';
+  assert.deepEqual(l, { any: `upi://pay?${q}`, gpay: `tez://upi/pay?${q}`, phonepe: `phonepe://pay?${q}`, paytm: `paytmmp://pay?${q}` });
+  assert.match(upiLinks('qr_x', 100, { vpa: 'a@b', name: 'N' }).any, /am=1\.00&/, 'rupees with two decimals');
+  assert.equal(upiLinks('qr_x', 100, null), null, 'no payee: QR only');
+  assert.equal(upiLinks(null, 100, { vpa: 'a@b', name: 'N' }), null, 'no QR: nothing to pay into');
+
+  // the payee is the LIVE merchant: links exist only with live keys (a test QR's reference on a live payee would move real money)
+  const payee = (env) => JSON.parse(execFileSync(process.execPath, ['-e', "process.stdout.write(JSON.stringify(require('./src/config').payments.upiPayee))"], {
+    cwd: path.join(__dirname, '..'), env: { PATH: process.env.PATH, ...env }, stdio: 'pipe',
+  }).toString());
+  const rzp = { PAYMENT_GATEWAY: 'razorpay', RAZORPAY_KEY_SECRET: 's'.repeat(20), RAZORPAY_WEBHOOK_SECRET: 'w'.repeat(20), UPI_PAYEE_VPA: 'merchant.rzp@rxairtel' };
+  const prod = { NODE_ENV: 'production', PII_KEYS: JSON.stringify({ 1: crypto.randomBytes(32).toString('base64') }), PII_ACTIVE_KEY: '1', FILE_STORE: 'firebase', FIREBASE_STORAGE_BUCKET: 'b.appspot.com', DOC_STORE: 'cloudinary', CLOUDINARY_URL: 'cloudinary://key:secret@demo', DOC_SIGNING_SECRET: 'd'.repeat(40) };
+  assert.deepEqual(payee({ ...prod, ...rzp, RAZORPAY_KEY_ID: 'rzp_live_x', UPI_PAYEE_NAME: 'Speed Money' }), { vpa: 'merchant.rzp@rxairtel', name: 'Speed Money' });
+  assert.equal(payee({ NODE_ENV: 'development', ...rzp, RAZORPAY_KEY_ID: 'rzp_test_x' }), null);
+  assert.equal(payee({ NODE_ENV: 'test', UPI_PAYEE_VPA: 'merchant.rzp@rxairtel' }), null, 'fake gateway');
+});

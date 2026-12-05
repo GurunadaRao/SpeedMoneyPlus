@@ -113,7 +113,13 @@ test('loan bank & e-sign', { skip: !EMU && 'run via npm run test:emu' }, async (
     const k = expect(await kfs(c, loanId), 200);
     assert.match(k.kfsHash, /^[a-f0-9]{64}$/);
     assert.equal(k.signed, false);
-    assert.deepEqual(Object.keys(k.kfs).sort(), ['bank', 'borrower', 'loanId', 'nominee', 'product', 'quote', 'referral', 'repayment', 'terms']);
+    assert.deepEqual(Object.keys(k.kfs).sort(), ['bank', 'borrower', 'loanId', 'nominee', 'officer', 'policy', 'product', 'quote', 'referral', 'repayment', 'sanctionedOn', 'terms']);
+    assert.match(k.kfs.sanctionedOn, /^\d{4}-\d{2}-\d{2}$/, 'sanction date = the approval date');
+    assert.deepEqual(Object.keys(k.kfs.policy).sort(), ['bounceFeePaise', 'coolingOff', 'foreclosure', 'lateFee'], 'the charges the letter discloses are part of what is signed');
+    // the sanction letter as the customer reads it before signing (the same blocks are printed in the PDF)
+    const words = JSON.stringify(k.sanction);
+    for (const s of ['Key Facts Statement', 'SANCTION LETTER', loanId, 'Priya Sharma', 'COMPUTATION OF APR']) assert.ok(words.includes(s), `sanction shows ${s}`);
+    assert.deepEqual(k.sanction.filter((b) => b.t === 'accept').map((b) => b.evidence), [null, null], 'not accepted yet');
     assert.equal(k.kfs.borrower.name, 'Priya Sharma');
     assert.equal(k.kfs.quote.netDisbursalPaise, 945_000);
     assert.equal(k.kfs.quote.chargesPaise, 55_000);

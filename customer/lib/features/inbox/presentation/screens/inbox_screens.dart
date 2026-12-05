@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/app_state_view.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../loans/presentation/widgets/loan_ui.dart';
 import '../../domain/inbox_repository.dart';
@@ -44,7 +45,7 @@ class NotificationsScreen extends ConsumerWidget {
           value: value,
           onRetry: () => ref.invalidate(notificationsProvider),
           data: (feed) => feed.items.isEmpty
-              ? const EmptyState(icon: LucideIcons.bell, title: 'No notifications yet', message: 'Updates about your loan and payments appear here.')
+              ? const EmptyState(icon: LucideIcons.bell, kind: AppStateKind.emptyInbox, title: 'No notifications yet', message: 'Updates about your loan and payments appear here.')
               : Panel(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                   child: Column(children: [
@@ -77,7 +78,7 @@ Future<void> openLoanDocument(WidgetRef ref, LoanDocument d) async {
   }
 }
 
-/// Agreements, receipts and other papers for one loan. A revoked paper cannot be opened.
+/// Agreements, EMI invoices and other papers for one loan. A revoked paper cannot be opened.
 class LoanDocumentsScreen extends ConsumerWidget {
   const LoanDocumentsScreen({super.key, required this.loanId});
   final String loanId;
@@ -89,14 +90,14 @@ class LoanDocumentsScreen extends ConsumerWidget {
     final value = ref.watch(loanDocumentsProvider(loanId));
     return FlowScaffold(
       title: 'Documents',
-      subtitle: 'Your agreement, receipts and other papers for this loan.',
+      subtitle: 'Your sanction letter, disbursement invoice, EMI invoices and NOC for this loan.',
       onBack: () => context.canPop() ? context.pop() : context.go(AppRoutes.loan(loanId)),
       children: [
         AsyncBody<List<LoanDocument>>(
           value: value,
           onRetry: () => ref.invalidate(loanDocumentsProvider(loanId)),
           data: (docs) => docs.isEmpty
-              ? const EmptyState(icon: LucideIcons.fileText, title: 'No documents yet', message: 'Papers appear here as your loan moves forward.')
+              ? const EmptyState(icon: LucideIcons.fileText, kind: AppStateKind.emptyDocuments, title: 'No documents yet', message: 'Papers appear here as your loan moves forward.')
               : Panel(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                   child: Column(children: [

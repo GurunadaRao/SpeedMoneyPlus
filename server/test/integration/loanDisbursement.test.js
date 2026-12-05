@@ -156,4 +156,56 @@ test('loan disbursement', { skip: !EMU && 'run via npm run test:emu' }, async (t
     expect(await start(loanId), 200);
     expect(await api('POST', `/api/admin/loans/${loanId}/reject`, { token: uw.token, body: { remarks: 'Changed our mind' } }), 409, 'DISBURSEMENT_IN_PROGRESS');
   });
+
+  await t.test('payout proof: with the confirm or later, once per loan; the owner sees it, nobody else', async () => {
+    const { getFileStore } = require('../../src/loans/filestore');
+    const signProof = (loanId, body = { mime: 'image/png', sizeBytes: 20 }, who = B) => api('POST', `/api/admin/loans/${loanId}/disbursement/proof/sign`, { token: who.token, body });
+    const custLink = (loanId, c) => api('GET', `/api/loans/${loanId}/disbursement/proof`, { token: c.token });
+
+    const { c, loanId } = await ready();
+    expect(await signProof(loanId), 409, 'NOT_STARTED'); // before the payout starts
+    expect(await start(loanId), 200);
+    for (const who of [uw, sup]) expect(await signProof(loanId, undefined, who), 403, 'FORBIDDEN');
+    expect(await signProof(loanId, { mime: 'image/gif', sizeBytes: 20 }), 400, 'VALIDATION_ERROR');
+    expect(await signProof(loanId, { mime: 'image/png', sizeBytes: 6 * 1024 * 1024 }), 422, 'FILE_TOO_LARGE');
+    const s = expect(await signProof(loanId), 201);
+    assert.match(s.fileRef, new RegExp(`^payout/${loanId}_disbursement_\\d{8}T\\d{6}Z_[a-f0-9]{32}$`));
+    expect(await confirm(loanId, B, { proofFileRef: s.fileRef }), 422, 'FILE_NOT_UPLOADED');
+    expect(await confirm(loanId, B, { proofFileRef: `payout/ln_${'0'.repeat(24)}_20260101T000000Z_${'a'.repeat(32)}` }), 422, 'INVALID_FILE_REF');
+    await getFileStore().put(s.fileRef, Buffer.from('GIF89a not allowed'));
+    expect(await confirm(loanId, B, { proofFileRef: s.fileRef }), 422, 'UNSUPPORTED_FILE_TYPE');
+    assert.equal((await detail(loanId)).loan.status, 'APPROVED', 'a refused proof leaves the payout unconfirmed');
+
+    await getFileStore().put(s.fileRef, L.png());
+    const out = expect(await confirm(loanId, B, { proofFileRef: s.fileRef }), 200);
+    assert.equal(out.loan.status, 'ACTIVE');
+    assert.deepEqual(Object.keys(out.loan.disbursement.proof).sort(), ['mime', 'sizeBytes', 'uploadedAt', 'uploadedBy'], 'no storage details leave the server');
+    assert.deepEqual([out.loan.disbursement.proof.mime, out.loan.disbursement.proof.uploadedBy], ['image/png', B.adminId]);
+    expect(await signProof(loanId), 409, 'PROOF_ALREADY_ADDED');
+
+    const mine = expect(await api('GET', `/api/loans/${loanId}`, { token: c.token }), 200);
+    assert.deepEqual(Object.keys(mine.disbursement.proof).sort(), ['mime', 'uploadedAt']);
+    const link = expect(await custLink(loanId, c), 200);
+    assert.deepEqual([link.mime, typeof link.url, link.expiresInSec], ['image/png', 'string', 120]);
+    expect(await custLink(loanId, await customer(uniq('dp'))), 404, 'NOT_FOUND');
+    expect(await api('GET', `/api/admin/loans/${loanId}/disbursement/proof`, { token: uw.token }), 200);
+    const views = await db().collection('audit_events').where('type', '==', 'payout_proof_viewed').where('uid', '==', uw.adminId).get();
+    assert.ok(views.docs.some((d) => d.data().meta.loanId === loanId), 'staff views are audited');
+
+    // A loan paid out without proof gets it afterwards; the customer is told.
+    const { c: c2, loanId: later } = await ready();
+    expect(await start(later), 200);
+    expect(await confirm(later), 200);
+    expect(await custLink(later, c2), 404, 'NO_PROOF');
+    const attach = (body, who = A) => api('POST', `/api/admin/loans/${later}/disbursement/proof`, { token: who.token, body });
+    const s2 = expect(await signProof(later), 201);
+    expect(await attach({ fileRef: s.fileRef }), 422, 'INVALID_FILE_REF'); // another loan's file
+    await getFileStore().put(s2.fileRef, L.pdf());
+    expect(await attach({ fileRef: s2.fileRef }, uw), 403, 'FORBIDDEN');
+    assert.equal(expect(await attach({ fileRef: s2.fileRef }), 200).loan.disbursement.proof.mime, 'application/pdf');
+    expect(await attach({ fileRef: s2.fileRef }), 409, 'PROOF_ALREADY_ADDED');
+    expect(await custLink(later, c2), 200);
+    const told = await db().collection(`users/${c2.uid}/notifications`).where('type', '==', 'payout_proof_added').get();
+    assert.equal(told.size, 1);
+  });
 });

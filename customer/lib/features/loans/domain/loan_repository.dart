@@ -16,7 +16,8 @@ abstract interface class LoanRepository {
   Future<List<LoanProduct>> products();
   Future<LoanQuote> quote({required String productId, required int principalPaise, required int tenureMonths, required Frequency frequency});
 
-  Future<String> startReferral(String phone);
+  /// Sends the referrer a code; [name] is the referrer's name as the customer typed it (stored with the referral).
+  Future<String> startReferral(String phone, {required String name});
   Future<void> resendReferral(String referralId);
   Future<void> verifyReferral(String referralId, String otp);
 
@@ -33,7 +34,6 @@ abstract interface class LoanRepository {
   Future<List<Loan>> myLoans();
   Future<Loan> loan(String loanId);
   Future<List<TimelineEvent>> timeline(String loanId);
-  Future<Loan> cancel(String loanId);
 
   /// Uploads one document straight to storage through a signed URL and returns its server-chosen `fileRef`.
   Future<String> uploadDocument(String loanId, DocKind kind, PickedDocument file);
@@ -50,6 +50,9 @@ abstract interface class LoanRepository {
   Future<void> verifyEsign(String loanId, {required String kfsHash, required String proofId, required String otp});
 
   Future<RepaymentSchedule> schedule(String loanId);
+
+  /// A short-lived link to the payout proof the office attached, and its file type.
+  Future<({Uri url, String mime})> payoutProof(String loanId);
   Future<List<LoanPayment>> payments(String loanId);
   /// After checkout: gives the server Razorpay's signature so the payment is recorded at once (the webhook is the backup).
   Future<void> verifyPayment(String loanId, {required String orderId, required String paymentId, required String signature});

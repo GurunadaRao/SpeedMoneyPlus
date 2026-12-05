@@ -10,7 +10,7 @@ import '../../../../core/widgets/primary_pill_button.dart';
 import '../../../security/presentation/biometric_provider.dart';
 import '../onboarding_providers.dart';
 
-/// Shown, skippable; either answer is recorded as `biometricDecided` (decision #5).
+/// Shown with no skip: the customer enables it (a device without biometrics is recorded as "no" automatically).
 /// On a device that can't do biometrics the answer is "no" without bothering the user.
 class BiometricStep extends ConsumerStatefulWidget {
   const BiometricStep({super.key});
@@ -33,7 +33,7 @@ class _BiometricStepState extends ConsumerState<BiometricStep> {
         final label = ref.read(biometricProvider).label;
         final ok = await bio.authenticate('Confirm your $label to enable SpeedMoney Screen Lock');
         if (!ok) {
-          if (mounted) AppToast.error('$label was not confirmed. Try again or skip for now.');
+          if (mounted) AppToast.error('$label was not confirmed. Please try again.');
           return;
         }
       }
@@ -96,8 +96,6 @@ class _BiometricStepState extends ConsumerState<BiometricStep> {
         children: [
           const SizedBox(height: 12),
           PrimaryPillButton(label: 'Enable ${bio.label}', loading: _busy, onPressed: () => _decide(true)),
-          const SizedBox(height: 16),
-          SecondaryPillButton(label: 'Skip for now', onPressed: _busy ? null : () => _decide(false)),
         ],
       ),
     );

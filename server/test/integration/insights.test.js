@@ -31,6 +31,10 @@ test('insights & operations (M6/M7)', { skip: !EMU && 'run via npm run test:emu'
     assert.equal(d.loans.length, 1);
     assert.deepEqual([d.totals.open, d.totals.outstandingPaise, d.totals.paidPaise], [1, 1_300_000 - 216_667, 216_667]);
     assert.ok(!JSON.stringify(d).match(/aadhaar|"pan"/i), 'no identifiers');
+    // phone search: the admin types 10 digits, the index is keyed +91…
+    const phone = (await db().doc(`users/${cust.uid}`).get()).data().phone;
+    await db().doc(`phone_index/${phone}`).set({ uid: cust.uid });
+    assert.deepEqual(expect(await get(`/customers?phone=${phone.slice(-10)}`, sup), 200).customers.map((c) => c.uid), [cust.uid]);
     expect(await get('/customers/nobody-here', sup), 404, 'NOT_FOUND');
     expect(await get(`/customers/${sup.adminId}`, sup), 404, 'NOT_FOUND'); // staff are not customers
     assert.equal((await get('/customers?limit=0', sup)).status, 400);

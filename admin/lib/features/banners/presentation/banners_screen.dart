@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/auth/admin_permissions.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_text_theme.dart';
 import '../../../core/ui/index.dart';
 import '../../../core/widgets/async_view.dart';
 import '../../auth/presentation/auth_providers.dart';
@@ -134,22 +133,22 @@ class _BannerCardState extends ConsumerState<_BannerCard> {
     final thumb = _Thumb(url: b.imageUrl == null ? null : repo.imageUrl(b.imageUrl!), active: b.active);
     final cta = b.ctaRoute == null ? 'No button' : 'CTA: ${b.ctaLabel} → ${bannerDestinations[b.ctaRoute] ?? b.ctaRoute}';
     final ctaText = Text(cta,
-        maxLines: 1, overflow: TextOverflow.ellipsis, style: AppFont.style(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.w600));
+        maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: Theme.of(context).colorScheme.primary));
     final details = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (b.badgeText.isNotEmpty) ...[_BadgePill(b.badgeText), const SizedBox(height: 6)],
-        Text(b.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppFont.style(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.primaryDark)),
+        Text(b.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
         if (b.subtitle.isNotEmpty) ...[
           const SizedBox(height: 4),
-          Text(b.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppFont.style(fontSize: 13, color: AppColors.textSecondary)),
+          Text(b.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
         ],
       ],
     );
     final status = Column(mainAxisSize: MainAxisSize.min, children: [
       Switch(value: b.active, activeThumbColor: AppColors.secondary, onChanged: widget.canEdit && !_busy ? _toggle : null),
       Text(b.active ? 'Active' : 'Hidden',
-          style: AppFont.style(fontSize: 11, fontWeight: FontWeight.w600, color: b.active ? AppColors.secondary : AppColors.textMuted)),
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(color: b.active ? Theme.of(context).colorScheme.secondary : Theme.of(context).colorScheme.onSurfaceVariant)),
     ]);
     final actions = [
       IconButton(

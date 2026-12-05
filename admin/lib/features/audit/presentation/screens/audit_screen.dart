@@ -2,7 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/ui/app_empty_state.dart';
+import '../../../../core/theme/app_tokens.dart';
+import '../../../../core/ui/index.dart';
 import '../../../ops_common/ops_common.dart';
 import '../../domain/audit_models.dart';
 import '../audit_providers.dart';
@@ -53,14 +54,14 @@ class _AuditScreenState extends ConsumerState<AuditScreen> {
     final feed = ref.watch(auditFeedProvider);
     return Column(children: [
       Padding(
-        padding: const EdgeInsets.all(16),
-        child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Wrap(spacing: AppSpacing.xs, runSpacing: AppSpacing.xs, crossAxisAlignment: WrapCrossAlignment.center, children: [
           SizedBox(
             width: 240,
-            child: TextField(
+            child: AppTextField(
+              label: _byActor ? 'Actor id' : 'Event type, e.g. loan_approved',
               controller: _text,
-              decoration: InputDecoration(labelText: _byActor ? 'Actor id' : 'Event type, e.g. loan_approved', isDense: true),
-              onSubmitted: (_) => _apply(),
+              onFieldSubmitted: (_) => _apply(),
             ),
           ),
           SegmentedButton<bool>(
@@ -68,17 +69,18 @@ class _AuditScreenState extends ConsumerState<AuditScreen> {
             selected: {_byActor},
             onSelectionChanged: (s) => setState(() => _byActor = s.first),
           ),
-          OutlinedButton(onPressed: () => _date(true), child: Text(f.from == null ? 'From' : 'From ${f.from}')),
-          OutlinedButton(onPressed: () => _date(false), child: Text(f.to == null ? 'To' : 'To ${f.to}')),
-          FilledButton(onPressed: _apply, child: const Text('Search')),
-          TextButton(
+          AppButton(label: f.from == null ? 'From' : 'From ${f.from}', variant: AppButtonVariant.secondary, onPressed: () => _date(true)),
+          AppButton(label: f.to == null ? 'To' : 'To ${f.to}', variant: AppButtonVariant.secondary, onPressed: () => _date(false)),
+          AppButton(label: 'Search', onPressed: _apply),
+          AppButton(
+            label: 'Clear',
+            variant: AppButtonVariant.ghost,
             onPressed: () {
               _text.clear();
               ref.read(auditFilterProvider.notifier).set(const AuditFilter());
             },
-            child: const Text('Clear'),
           ),
-          OutlinedButton.icon(onPressed: _export, icon: const Icon(Icons.download), label: const Text('Export CSV')),
+          AppButton(label: 'Export CSV', icon: Icons.download, variant: AppButtonVariant.secondary, onPressed: _export),
         ]),
       ),
       Expanded(
@@ -86,13 +88,19 @@ class _AuditScreenState extends ConsumerState<AuditScreen> {
           value: feed,
           onRetry: () => ref.invalidate(auditFeedProvider),
           data: (d) => d.events.isEmpty
-              ? const Center(child: AppEmptyState(icon: LucideIcons.history, title: 'No events match.', description: 'Try a different type, actor or date range.'))
-              : ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
-                  for (final e in d.events) Padding(padding: const EdgeInsets.only(bottom: 8), child: _EventTile(e)),
+              ? const Center(
+                  child: SingleChildScrollView(
+                    child: AppEmptyState(icon: LucideIcons.history, title: 'No events match.', description: 'Try a different type, actor or date range.'),
+                  ),
+                )
+              : ListView(padding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.lg), children: [
+                  for (final e in d.events) _EventTile(e),
                   if (d.nextCursor != null)
                     Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Center(child: OutlinedButton(onPressed: () => ref.read(auditFeedProvider.notifier).loadMore(), child: const Text('Load more'))),
+                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      child: Center(
+                        child: AppButton(label: 'Load more', variant: AppButtonVariant.secondary, onPressed: () => ref.read(auditFeedProvider.notifier).loadMore()),
+                      ),
                     ),
                 ]),
         ),
@@ -108,12 +116,15 @@ class _EventTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final meta = e.meta.entries.map((m) => '${m.key}: ${m.value}').join(' · ');
-    return Card(
-      child: ListTile(
-        title: Text(e.type, style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text([stamp(e.at), if (e.uid != null) 'by ${e.uid}', if (meta.isNotEmpty) meta].join('\n')),
-        isThreeLine: meta.isNotEmpty,
-      ),
+    final theme = Theme.of(context);
+    return AppCard(
+      margin: const EdgeInsets.only(bottom: AppSpacing.xs),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(e.type, style: theme.textTheme.titleSmall),
+        const SizedBox(height: AppSpacing.xxs),
+        Text([stamp(e.at), if (e.uid != null) 'by ${e.uid}', if (meta.isNotEmpty) meta].join('\n'),
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+      ]),
     );
   }
 }

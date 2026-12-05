@@ -13,13 +13,13 @@ const common = {
   quote,
   employment: { type: true, monthlyIncomePaise: true, employerName: true, employerAddress: true },
   nominee: { name: true, phoneMasked: true, relationship: true }, // full numbers: audited PII endpoint only
-  referral: { phoneMasked: true, verifiedAt: true },
+  referral: { name: true, phoneMasked: true, verifiedAt: true },
   checklist: { documentsSubmitted: true, kycVerified: true, bankSubmitted: true, bankVerified: true, agreementSigned: true },
   assetDocRequired: true,
   returns: [{ field: true, reason: true, note: true, at: true }],
   kyc: { aadhaarMasked: true, panMasked: true },
   bank: { holderName: true, ifsc: true, accountMasked: true },
-  disbursement: { disbursedAt: true, amountPaise: true },
+  disbursement: { disbursedAt: true, amountPaise: true, proof: { mime: true, uploadedAt: true } },
   summary: { outstandingPaise: true, paidPaise: true, nextDueDate: true, overdue: true, instalmentCount: true },
   rejectionReason: true, closedAt: true, createdAt: true, updatedAt: true,
 };
@@ -31,7 +31,10 @@ const adminView = dto({
   bank: { holderName: true, ifsc: true, accountMasked: true, nameMatches: true },
   assignedAgentId: true, deletedAt: true, deletedBy: true, deleteReason: true,
   review: { kycVerifiedBy: true, kycVerifiedAt: true, bankVerifiedBy: true, bankVerifiedAt: true, decidedBy: true, decidedAt: true },
-  disbursement: { disbursedAt: true, amountPaise: true, startedBy: true, startedAt: true, confirmedBy: true, utr: true },
+  disbursement: {
+    disbursedAt: true, amountPaise: true, startedBy: true, startedAt: true, confirmedBy: true, utr: true,
+    proof: { mime: true, sizeBytes: true, uploadedBy: true, uploadedAt: true },
+  },
   returns: [{ field: true, reason: true, note: true, at: true, by: true }],
 });
 const adminListItem = dto({

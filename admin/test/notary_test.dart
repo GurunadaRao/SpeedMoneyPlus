@@ -180,13 +180,31 @@ void main() {
     expect(repo.calls.where((c) => c == 'list').length, 1);
   });
 
-  testWidgets('View requests the link and launches it', (t) async {
+  testWidgets('View on a PDF requests the link and launches it', (t) async {
     final launched = <Uri>[];
     final repo = _FakeNotary([_doc(1)]);
     await _pump(t, repo, launched: launched);
     await t.tap(find.text('View'));
     await t.pumpAndSettle();
     expect(launched, [Uri.parse('https://files.example/doc_1')]);
+    expect(find.byType(InteractiveViewer), findsNothing);
+  });
+
+  testWidgets('View on a picture opens it inside the app, not externally', (t) async {
+    final launched = <Uri>[];
+    final repo = _FakeNotary([_doc(1, title: 'Stamp page', mime: 'image/jpeg')]);
+    await _pump(t, repo, launched: launched);
+    await t.tap(find.text('View'));
+    await t.pump();
+    await t.pump();
+    expect(repo.calls, contains('url:doc_1'));
+    expect(launched, isEmpty);
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    expect(find.descendant(of: find.byType(Dialog), matching: find.text('Stamp page')), findsOneWidget);
+    await t.tap(find.byTooltip('Close'));
+    await t.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsNothing);
+    expect(find.text('Stamp page'), findsOneWidget, reason: 'back on the dossier');
   });
 
   testWidgets('View failure shows an error toast', (t) async {

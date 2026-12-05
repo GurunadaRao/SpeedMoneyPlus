@@ -100,10 +100,9 @@ class ApiException implements Exception {
     // Loans: bank and agreement
     'NOT_AT_BANK_STAGE': 'Bank details can be added once your loan is approved.',
     'USE_RESUBMIT': 'Please correct your bank details from the corrections screen.',
-    'KFS_NOT_READY': 'Your agreement is not ready yet.',
-    'KFS_CHANGED': 'Your loan details changed. Please review the agreement again.',
-    'ALREADY_SIGNED': 'You have already signed this agreement.',
-    'CANNOT_CANCEL': 'This application can no longer be cancelled.',
+    'KFS_NOT_READY': 'Your sanction letter is not ready yet.',
+    'KFS_CHANGED': 'Your loan details changed. Please review the sanction letter again.',
+    'ALREADY_SIGNED': 'You have already signed this sanction letter.',
     // Loans: payments
     'LOAN_NOT_ACTIVE': 'Payments open once your loan is paid out.',
     'OVERPAYMENT': 'That is more than you owe.',
@@ -149,7 +148,7 @@ class ApiClient {
   /// Public calls (OTP start/verify) never trigger it.
   final void Function()? onUnauthenticated;
 
-  Future<Map<String, dynamic>> get(String path) => _send('GET', path);
+  Future<Map<String, dynamic>> get(String path, {bool authenticated = true}) => _send('GET', path, authenticated: authenticated);
 
   Future<Map<String, dynamic>> post(
     String path, {

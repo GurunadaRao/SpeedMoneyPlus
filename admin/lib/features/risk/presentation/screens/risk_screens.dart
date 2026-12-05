@@ -2,7 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/ui/app_empty_state.dart';
+import '../../../../core/theme/app_tokens.dart';
+import '../../../../core/ui/index.dart';
 
 import '../../../auth/presentation/auth_providers.dart';
 import '../../../ops_common/ops_common.dart';
@@ -25,10 +26,8 @@ class LoanRiskPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(riskAssessmentProvider(loanId));
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: OpsBody<RiskAssessment?>(
+    return AppCard(
+      child: OpsBody<RiskAssessment?>(
           value: value,
           onRetry: () => ref.invalidate(riskAssessmentProvider(loanId)),
           data: (a) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -38,34 +37,50 @@ class LoanRiskPanel extends ConsumerWidget {
             else ...[
               OpsRow('Score', '${a.score} / 100', bold: true),
               OpsRow('Last checked', stamp(a.assessedAt)),
-              if (a.block) const Padding(padding: EdgeInsets.only(top: 8), child: OpsChip.bad('Blocked: approval is refused')),
-              const SizedBox(height: 8),
+              if (a.block) const Padding(padding: EdgeInsets.only(top: AppSpacing.xs), child: OpsChip.bad('Blocked: approval is refused')),
+              const SizedBox(height: AppSpacing.xs),
               if (a.signals.isEmpty) const Text('No warning signals.'),
-              for (final s in a.signals)
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(s.label),
-                  subtitle: s.detail == null ? null : Text(s.detail!),
-                  trailing: Text('+${s.weight}'),
-                ),
+              for (final s in a.signals) _SignalRow(s),
             ],
             if (_can(ref, OpsPermission.riskRead))
               Align(
                 alignment: Alignment.centerRight,
-                child: TextButton(
+                child: AppButton(
+                  label: 'Run check again',
+                  variant: AppButtonVariant.ghost,
                   onPressed: () async {
                     await opsRun(context, () async {
                       await ref.read(riskRepositoryProvider).runAssessment(loanId);
                       ref.invalidate(riskAssessmentProvider(loanId));
                     });
                   },
-                  child: const Text('Run check again'),
                 ),
               ),
           ]),
-        ),
       ),
+    );
+  }
+}
+
+class _SignalRow extends StatelessWidget {
+  const _SignalRow(this.s);
+  final RiskSignal s;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(s.label, style: theme.textTheme.bodyMedium),
+            if (s.detail != null) Text(s.detail!, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+          ]),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Text('+${s.weight}', style: theme.textTheme.titleSmall),
+      ]),
     );
   }
 }
@@ -75,7 +90,7 @@ class WatchlistScreen extends ConsumerWidget {
   const WatchlistScreen({super.key});
 
   Future<void> _add(BuildContext context, WidgetRef ref) async {
-    final done = await showDialog<bool>(context: context, builder: (_) => const _AddWatchDialog());
+    final done = await showDialog<bool>(context: context, builder: (dialogContext) => const _AddWatchDialog());
     if (done == true) ref.invalidate(watchlistProvider);
   }
 
@@ -90,27 +105,34 @@ class WatchlistScreen extends ConsumerWidget {
         onRetry: () => ref.invalidate(watchlistProvider),
         data: (list) => list.isEmpty
             ? const Center(child: AppEmptyState(icon: LucideIcons.shieldCheck, title: 'The watchlist is empty.', description: 'Add a phone, PAN or account to flag it at approval.'))
-            : ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), children: [
+            : ListView(padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.md, 96), children: [
                 for (final e in list)
-                  Card(
-                    child: ListTile(
-                      title: Text('${watchKinds[e.kind] ?? e.kind}${e.tail == null ? '' : '  ${e.tail}'}'),
-                      subtitle: Text('${e.reason}\nAdded ${stamp(e.addedAt)}'),
-                      isThreeLine: true,
-                      leading: e.action == 'block' ? const OpsChip.bad('Block') : const OpsChip.warn('Review'),
-                      trailing: canManage
-                          ? IconButton(
-                              tooltip: 'Remove from watchlist',
-                              icon: const Icon(Icons.delete_outline),
-                              onPressed: () async {
-                                final reason = await askReason(context, title: 'Remove from watchlist?', confirm: 'Remove');
-                                if (reason == null || !context.mounted) return;
-                                final ok = await opsRun(context, () => ref.read(riskRepositoryProvider).removeWatch(e.fp, reason), success: 'Removed');
-                                if (ok) ref.invalidate(watchlistProvider);
-                              },
-                            )
-                          : null,
-                    ),
+                  AppCard(
+                    margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          e.action == 'block' ? const OpsChip.bad('Block') : const OpsChip.warn('Review'),
+                          const SizedBox(height: AppSpacing.xs),
+                          Text('${watchKinds[e.kind] ?? e.kind}${e.tail == null ? '' : '  ${e.tail}'}', style: Theme.of(context).textTheme.titleSmall),
+                          const SizedBox(height: AppSpacing.xxs),
+                          Text(e.reason),
+                          Text('Added ${stamp(e.addedAt)}',
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                        ]),
+                      ),
+                      if (canManage)
+                        IconButton(
+                          tooltip: 'Remove from watchlist',
+                          icon: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
+                          onPressed: () async {
+                            final reason = await askReason(context, title: 'Remove from watchlist?', confirm: 'Remove');
+                            if (reason == null || !context.mounted) return;
+                            final ok = await opsRun(context, () => ref.read(riskRepositoryProvider).removeWatch(e.fp, reason), success: 'Removed');
+                            if (ok) ref.invalidate(watchlistProvider);
+                          },
+                        ),
+                    ]),
                   ),
               ]),
       ),
@@ -150,10 +172,12 @@ class _AddWatchDialogState extends ConsumerState<_AddWatchDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Add to watchlist'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
+  Widget build(BuildContext context) => AppFormDialog(
+        title: 'Add to watchlist',
+        confirmLabel: 'Add',
+        busy: _busy,
+        onConfirm: _valid && !_busy ? _save : null,
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
             DropdownButtonFormField<String>(
               isExpanded: true,
               initialValue: _kind,
@@ -161,7 +185,9 @@ class _AddWatchDialogState extends ConsumerState<_AddWatchDialog> {
               items: [for (final e in watchKinds.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
               onChanged: (v) => setState(() => _kind = v ?? _kind),
             ),
-            TextField(controller: _value, decoration: const InputDecoration(labelText: 'Value'), onChanged: (_) => setState(() {})),
+            const SizedBox(height: AppSpacing.sm),
+            AppTextField(label: 'Value', controller: _value, onChanged: (_) => setState(() {})),
+            const SizedBox(height: AppSpacing.sm),
             DropdownButtonFormField<String>(
               isExpanded: true,
               initialValue: _action,
@@ -169,13 +195,9 @@ class _AddWatchDialogState extends ConsumerState<_AddWatchDialog> {
               items: const [DropdownMenuItem(value: 'review', child: Text('Flag for review')), DropdownMenuItem(value: 'block', child: Text('Block approval'))],
               onChanged: (v) => setState(() => _action = v ?? _action),
             ),
-            TextField(controller: _reason, maxLength: 300, decoration: const InputDecoration(labelText: 'Reason'), onChanged: (_) => setState(() {})),
+            const SizedBox(height: AppSpacing.sm),
+            AppTextField(label: 'Reason', controller: _reason, maxLength: 300, onChanged: (_) => setState(() {})),
           ]),
-        ),
-        actions: [
-          TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(onPressed: _valid && !_busy ? _save : null, child: const Text('Add')),
-        ],
       );
 }
 
@@ -189,8 +211,8 @@ class ChargebacksScreen extends ConsumerWidget {
     final canAct = _can(ref, OpsPermission.paymentsReverse);
     return Column(children: [
       Padding(
-        padding: const EdgeInsets.all(16),
-        child: Wrap(spacing: 8, children: [
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Wrap(spacing: AppSpacing.xs, runSpacing: AppSpacing.xs, children: [
           for (final f in const [(null, 'All'), ('open', 'Open'), ('won', 'Won'), ('lost', 'Lost')])
             ChoiceChip(label: Text(f.$2), selected: filter == f.$1, onSelected: (_) => ref.read(chargebackFilterProvider.notifier).set(f.$1)),
         ]),
@@ -201,7 +223,7 @@ class ChargebacksScreen extends ConsumerWidget {
           onRetry: () => ref.invalidate(chargebacksProvider),
           data: (list) => list.isEmpty
               ? const Center(child: AppEmptyState(icon: LucideIcons.receipt, title: 'No chargebacks.', description: 'Disputed payments will appear here.'))
-              : ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [for (final c in list) _ChargebackCard(c, canAct)]),
+              : ListView(padding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.lg), children: [for (final c in list) _ChargebackCard(c, canAct)]),
         ),
       ),
     ]);
@@ -221,26 +243,33 @@ class _ChargebackCard extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(child: Text('Payment ${c.paymentId}', style: const TextStyle(fontWeight: FontWeight.w700))),
-              switch (c.status) { 'won' => const OpsChip.good('Won'), 'lost' => const OpsChip.bad('Lost'), _ => const OpsChip.warn('Open') },
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    return AppCard(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text('Payment ${c.paymentId}', style: theme.textTheme.titleSmall)),
+          const SizedBox(width: AppSpacing.xs),
+          switch (c.status) { 'won' => const OpsChip.good('Won'), 'lost' => const OpsChip.bad('Lost'), _ => const OpsChip.warn('Open') },
+        ]),
+        const SizedBox(height: AppSpacing.xxs),
+        Text('Loan ${c.loanId} · ref ${c.reference} · opened ${stamp(c.openedAt)}', style: muted),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(c.reason),
+        if (c.resolution != null) Text('Outcome note: ${c.resolution}', style: muted?.copyWith(fontStyle: FontStyle.italic)),
+        if (canAct && c.status == 'open')
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: Wrap(alignment: WrapAlignment.end, spacing: AppSpacing.xs, runSpacing: AppSpacing.xs, children: [
+              AppButton(label: 'Lost', variant: AppButtonVariant.dangerOutlined, onPressed: () => _resolve(context, ref, 'lost')),
+              AppButton(label: 'Won', onPressed: () => _resolve(context, ref, 'won')),
             ]),
-            const SizedBox(height: 4),
-            Text('Loan ${c.loanId} · ref ${c.reference} · opened ${stamp(c.openedAt)}'),
-            Text(c.reason),
-            if (c.resolution != null) Text('Outcome note: ${c.resolution}'),
-            if (canAct && c.status == 'open')
-              Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                TextButton(onPressed: () => _resolve(context, ref, 'lost'), child: const Text('Lost')),
-                FilledButton(onPressed: () => _resolve(context, ref, 'won'), child: const Text('Won')),
-              ]),
-          ]),
-        ),
-      );
+          ),
+      ]),
+    );
+  }
 }
 
 /// Opens a chargeback for a payment id from a payment row. Returns true when opened.
@@ -249,18 +278,18 @@ Future<bool> openChargebackDialog(BuildContext context, WidgetRef ref, String pa
   final reason = TextEditingController();
   final ok = await showDialog<bool>(
     context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, set) => AlertDialog(
-        title: const Text('Open chargeback'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (_, set) => AppFormDialog(
+        title: 'Open chargeback',
+        confirmLabel: 'Open',
+        onConfirm: ref_.text.trim().length >= 3 && reason.text.trim().length >= 5 ? () => Navigator.pop(dialogContext, true) : null,
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('The payment is reversed straight away.'),
-          TextField(controller: ref_, decoration: const InputDecoration(labelText: 'Bank reference'), onChanged: (_) => set(() {})),
-          TextField(controller: reason, maxLength: 300, decoration: const InputDecoration(labelText: 'Reason'), onChanged: (_) => set(() {})),
+          const SizedBox(height: AppSpacing.md),
+          AppTextField(label: 'Bank reference', controller: ref_, onChanged: (_) => set(() {})),
+          const SizedBox(height: AppSpacing.sm),
+          AppTextField(label: 'Reason', controller: reason, maxLength: 300, onChanged: (_) => set(() {})),
         ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: ref_.text.trim().length >= 3 && reason.text.trim().length >= 5 ? () => Navigator.pop(ctx, true) : null, child: const Text('Open')),
-        ],
       ),
     ),
   );

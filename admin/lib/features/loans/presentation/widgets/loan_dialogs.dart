@@ -3,7 +3,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/format/money.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/theme/app_tokens.dart';
+import '../../../../core/ui/index.dart';
 import '../../../agents/agents_data.dart';
+import '../../../notary/domain/notary_models.dart' show NotaryFile, formatFileSize, notaryMaxBytes;
 import '../../domain/loan_models.dart';
 
 /// Small input dialogs for loan actions. Each validates before returning, so the server only sees well-formed
@@ -12,9 +15,13 @@ import '../../domain/loan_models.dart';
 final _utr = RegExp(r'^[A-Za-z0-9]{8,30}$');
 final _reference = RegExp(r'^[A-Za-z0-9_-]{8,60}$');
 
-Future<T?> _show<T>(BuildContext context, Widget dialog) => showDialog<T>(context: context, builder: (_) => dialog);
+/// Each dialog below is an [AppFormDialog] (or builds one), so it closes with a context inside the dialog route.
+Future<T?> _show<T>(BuildContext context, Widget dialog) => showDialog<T>(context: context, builder: (dialogContext) => dialog);
 
-ButtonStyle get _dialogButton => FilledButton.styleFrom(minimumSize: const Size(0, 48));
+Widget _errorLine(BuildContext context, String text) => Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.xs),
+      child: Text(text, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error)),
+    );
 
 /// A free-text reason (e.g. rejection remarks). Returns the trimmed text.
 Future<String?> showReasonDialog(
@@ -56,24 +63,20 @@ class _ReasonDialogState extends State<_ReasonDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: Text(widget.title),
-        content: TextField(
+  Widget build(BuildContext context) => AppFormDialog(
+        title: widget.title,
+        confirmLabel: widget.confirmLabel,
+        destructive: widget.destructive,
+        onConfirm: _submit,
+        content: AppTextField(
+          label: widget.label,
           controller: _controller,
           autofocus: true,
           maxLines: 3,
           maxLength: 500,
-          decoration: InputDecoration(labelText: widget.label, errorText: _error),
+          errorText: _error,
           onChanged: (_) => _error == null ? null : setState(() => _error = null),
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(
-            style: widget.destructive ? FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error, minimumSize: const Size(0, 48)) : _dialogButton,
-            onPressed: _submit,
-            child: Text(widget.confirmLabel),
-          ),
-        ],
       );
 }
 
@@ -86,8 +89,8 @@ Future<bool> showConfirmDialog(BuildContext context, {required String title, req
       title: Text(title),
       content: Text(message),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-        FilledButton(style: _dialogButton, onPressed: () => Navigator.pop(dialogContext, true), child: Text(confirmLabel)),
+        AppButton(label: 'Cancel', variant: AppButtonVariant.ghost, onPressed: () => Navigator.pop(dialogContext, false)),
+        AppButton(label: confirmLabel, onPressed: () => Navigator.pop(dialogContext, true)),
       ],
     ),
   );
@@ -132,53 +135,61 @@ class _ReturnDialogState extends State<_ReturnDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Send back for correction'),
-        content: SizedBox(
-          width: 420,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final f in widget.fields)
-                  CheckboxListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    value: _selected.contains(f),
-                    title: Text(fieldLabel(f)),
-                    onChanged: (v) => setState(() {
-                      v == true ? _selected.add(f) : _selected.remove(f);
-                      _error = null;
-                    }),
-                  ),
-                const SizedBox(height: 8),
-                TextField(controller: _reason, maxLength: 300, decoration: const InputDecoration(labelText: 'Reason (shown to the customer)')),
-                TextField(controller: _note, maxLength: 300, decoration: const InputDecoration(labelText: 'Note (optional)')),
-                if (_error != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
-              ],
-            ),
-          ),
+  Widget build(BuildContext context) => AppFormDialog(
+        title: 'Send back for correction',
+        confirmLabel: 'Send back',
+        onConfirm: _submit,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final f in widget.fields)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _selected.contains(f),
+                title: Text(fieldLabel(f)),
+                onChanged: (v) => setState(() {
+                  v == true ? _selected.add(f) : _selected.remove(f);
+                  _error = null;
+                }),
+              ),
+            const SizedBox(height: AppSpacing.sm),
+            AppTextField(label: 'Reason (shown to the customer)', controller: _reason, maxLength: 300),
+            const SizedBox(height: AppSpacing.sm),
+            AppTextField(label: 'Note (optional)', controller: _note, maxLength: 300),
+            if (_error != null) _errorLine(context, _error!),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(style: _dialogButton, onPressed: _submit, child: const Text('Send back')),
-        ],
       );
 }
 
 class PayoutRequest {
-  const PayoutRequest({required this.utr, this.remarks});
+  const PayoutRequest({required this.utr, required this.proof, this.remarks});
   final String utr;
   final String? remarks;
+
+  /// Screenshot / bank advice of the transfer. The customer sees it on their loan.
+  final NotaryFile proof;
 }
 
-/// Confirm the payout: the amount is fixed by the signed agreement and shown read-only; staff enter the bank UTR.
-Future<PayoutRequest?> showPayoutDialog(BuildContext context, {required int netPaise}) => _show(context, _PayoutDialog(netPaise: netPaise));
+/// Local check of a payout proof file; null when fine.
+String? payoutProofProblem(NotaryFile? f) {
+  if (f == null) return 'Add a screenshot of the transfer as proof.';
+  if (f.mime == null) return 'Only JPG, PNG or PDF files are allowed.';
+  if (f.size == 0) return 'That file is empty.';
+  if (f.size > notaryMaxBytes) return 'That file is larger than 5 MB.';
+  return null;
+}
+
+/// Confirm the payout: the amount is fixed by the signed agreement and shown read-only; staff enter the bank UTR and
+/// attach proof of the transfer (required here; the server also accepts a payout without it).
+Future<PayoutRequest?> showPayoutDialog(BuildContext context, {required int netPaise, required Future<NotaryFile?> Function() pickProof}) =>
+    _show(context, _PayoutDialog(netPaise: netPaise, pickProof: pickProof));
 
 class _PayoutDialog extends StatefulWidget {
-  const _PayoutDialog({required this.netPaise});
+  const _PayoutDialog({required this.netPaise, required this.pickProof});
   final int netPaise;
+  final Future<NotaryFile?> Function() pickProof;
 
   @override
   State<_PayoutDialog> createState() => _PayoutDialogState();
@@ -187,7 +198,9 @@ class _PayoutDialog extends StatefulWidget {
 class _PayoutDialogState extends State<_PayoutDialog> {
   final _utrCtl = TextEditingController();
   final _remarks = TextEditingController();
+  NotaryFile? _proof;
   String? _error;
+  String? _proofError;
 
   @override
   void dispose() {
@@ -196,31 +209,62 @@ class _PayoutDialogState extends State<_PayoutDialog> {
     super.dispose();
   }
 
+  Future<void> _pick() async {
+    try {
+      final f = await widget.pickProof();
+      if (f == null || !mounted) return;
+      setState(() {
+        _proof = f;
+        _proofError = payoutProofProblem(f);
+      });
+    } catch (_) {
+      if (mounted) setState(() => _proofError = 'Could not open the file picker.');
+    }
+  }
+
   void _submit() {
     final utr = _utrCtl.text.trim().toUpperCase();
-    if (!_utr.hasMatch(utr)) return setState(() => _error = 'UTR must be 8–30 letters or digits.');
-    Navigator.pop(context, PayoutRequest(utr: utr, remarks: _remarks.text.trim().isEmpty ? null : _remarks.text.trim()));
+    final utrOk = _utr.hasMatch(utr);
+    final proofProblem = payoutProofProblem(_proof);
+    setState(() {
+      _error = utrOk ? null : 'UTR must be 8–30 letters or digits.';
+      _proofError = proofProblem;
+    });
+    if (!utrOk || proofProblem != null) return;
+    Navigator.pop(context, PayoutRequest(utr: utr, proof: _proof!, remarks: _remarks.text.trim().isEmpty ? null : _remarks.text.trim()));
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Confirm payout'),
+  Widget build(BuildContext context) => AppFormDialog(
+        title: 'Confirm payout',
+        confirmLabel: 'Confirm payout',
+        onConfirm: _submit,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Amount sent to the customer: ${formatPaise(widget.netPaise)}', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text('This is the net payout in the signed agreement (principal minus charges).', style: Theme.of(context).textTheme.bodySmall),
-            const SizedBox(height: 12),
-            TextField(controller: _utrCtl, autofocus: true, textCapitalization: TextCapitalization.characters, decoration: InputDecoration(labelText: 'Bank UTR', errorText: _error)),
-            TextField(controller: _remarks, maxLength: 200, decoration: const InputDecoration(labelText: 'Remarks (optional)')),
+            const SizedBox(height: AppSpacing.xxs),
+            Text('This is the net payout in the signed sanction letter (principal minus charges).', style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: AppSpacing.md),
+            AppTextField(label: 'Bank UTR', controller: _utrCtl, autofocus: true, textCapitalization: TextCapitalization.characters, errorText: _error),
+            const SizedBox(height: AppSpacing.sm),
+            OutlinedButton.icon(
+              onPressed: _pick,
+              icon: const Icon(Icons.attach_file, size: 18),
+              label: Text(_proof == null ? 'Add payment screenshot (JPG, PNG, PDF)' : 'Change screenshot'),
+            ),
+            if (_proof != null)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.xxs),
+                child: Text('${_proof!.name} · ${formatFileSize(_proof!.size)}', maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
+              ),
+            Text('The customer will see this proof on their loan.', style: Theme.of(context).textTheme.bodySmall),
+            if (_proofError != null) _errorLine(context, _proofError!),
+            const SizedBox(height: AppSpacing.sm),
+            AppTextField(label: 'Remarks (optional)', controller: _remarks, maxLength: 200),
           ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(style: _dialogButton, onPressed: _submit, child: const Text('Confirm payout')),
-        ],
       );
 }
 
@@ -273,15 +317,23 @@ class _PaymentDialogState extends State<_PaymentDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Record a payment'),
+  Widget build(BuildContext context) => AppFormDialog(
+        title: 'Record a payment',
+        confirmLabel: 'Record',
+        onConfirm: _submit,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Align(alignment: Alignment.centerLeft, child: Text('Still owed: ${formatPaise(widget.outstandingPaise)}')),
-            const SizedBox(height: 8),
-            TextField(controller: _amount, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Amount (₹)', errorText: _amountError)),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.md),
+            AppTextField(
+              label: 'Amount (₹)',
+              controller: _amount,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              errorText: _amountError,
+            ),
+            const SizedBox(height: AppSpacing.sm),
             DropdownButtonFormField<String>(
               isExpanded: true,
               initialValue: _channel,
@@ -289,14 +341,10 @@ class _PaymentDialogState extends State<_PaymentDialog> {
               items: [for (final e in paymentChannels.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
               onChanged: (v) => setState(() => _channel = v ?? _channel),
             ),
-            const SizedBox(height: 8),
-            TextField(controller: _ref, decoration: InputDecoration(labelText: 'Bank reference / receipt no.', errorText: _refError)),
+            const SizedBox(height: AppSpacing.sm),
+            AppTextField(label: 'Bank reference / receipt no.', controller: _ref, errorText: _refError),
           ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(style: _dialogButton, onPressed: _submit, child: const Text('Record')),
-        ],
       );
 }
 
@@ -319,16 +367,17 @@ class _AgentDialogState extends ConsumerState<_AgentDialog> {
   @override
   Widget build(BuildContext context) {
     final agents = ref.watch(agentsProvider);
-    return AlertDialog(
-      title: const Text('Assign field agent'),
-      content: SizedBox(
-        width: 420,
-        child: agents.when(
-          loading: () => const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-          error: (e, _) => Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(e is ApiException ? e.message : 'Could not load the agents.'),
-            TextButton(onPressed: () => ref.invalidate(agentsProvider), child: const Text('Retry')),
-          ]),
+    return AppFormDialog(
+      title: 'Assign field agent',
+      confirmLabel: _selected.isEmpty ? 'Unassign' : 'Assign',
+      onConfirm: _selected == (widget.current ?? '') ? null : () => Navigator.pop(context, _selected),
+      content: agents.when(
+          loading: () => const Padding(padding: EdgeInsets.all(AppSpacing.lg), child: Center(child: CircularProgressIndicator())),
+          error: (e, _) => AppErrorState(
+            description: e is ApiException ? e.message : 'Could not load the agents.',
+            retryLabel: 'Retry',
+            onRetry: () => ref.invalidate(agentsProvider),
+          ),
           data: (all) {
             final active = all.where((a) => a.active || a.agentId == widget.current).toList()..sort((a, b) => a.name.compareTo(b.name));
             if (active.isEmpty) return const Text('There are no active field agents yet. Create one under Agents first.');
@@ -351,15 +400,6 @@ class _AgentDialogState extends ConsumerState<_AgentDialog> {
             );
           },
         ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(
-          style: _dialogButton,
-          onPressed: _selected == (widget.current ?? '') ? null : () => Navigator.pop(context, _selected),
-          child: Text(_selected.isEmpty ? 'Unassign' : 'Assign'),
-        ),
-      ],
     );
   }
 }
@@ -382,8 +422,11 @@ class _IdentityDialogState extends State<_IdentityDialog> {
   static String _spaced(String s, int group) => RegExp('.{1,$group}').allMatches(s).map((m) => m[0]).join(' ');
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Identity details'),
+  Widget build(BuildContext context) => AppFormDialog(
+        title: 'Identity details',
+        cancelLabel: null,
+        confirmLabel: 'Close',
+        onConfirm: () => Navigator.pop(context),
         content: FutureBuilder<SensitiveIdentity>(
           future: _future,
           builder: (context, snap) {
@@ -398,20 +441,19 @@ class _IdentityDialogState extends State<_IdentityDialog> {
                 if (id.aadhaarNumber != null) _row(context, 'Aadhaar', _spaced(id.aadhaarNumber!, 4)),
                 if (id.panNumber != null) _row(context, 'PAN', id.panNumber!),
                 if (id.bankAccountNumber != null) _row(context, 'Bank account', id.bankAccountNumber!),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.xs),
                 Text('Viewing these details is recorded in the audit log.', style: Theme.of(context).textTheme.bodySmall),
               ],
             );
           },
         ),
-        actions: [FilledButton(style: _dialogButton, onPressed: () => Navigator.pop(context), child: const Text('Close'))],
       );
 
   Widget _row(BuildContext context, String label, String value) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
         child: Row(children: [
           SizedBox(width: 110, child: Text(label, style: Theme.of(context).textTheme.bodySmall)),
-          Text(value, style: Theme.of(context).textTheme.titleMedium?.copyWith(letterSpacing: 1)),
+          Flexible(child: Text(value, style: Theme.of(context).textTheme.titleMedium?.copyWith(letterSpacing: 1))),
         ]),
       );
 }

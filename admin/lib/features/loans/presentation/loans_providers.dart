@@ -1,12 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../notary/data/notary_repository.dart' show notaryHttpClientProvider;
 import '../data/loans_api_repository.dart';
 import '../domain/loan_models.dart';
 import '../domain/loans_repository.dart';
 
 /// The only place the concrete repository is chosen; override in tests with a fake.
-final loansRepositoryProvider = Provider<LoansRepository>((ref) => LoansApiRepository(ref.watch(apiClientProvider)));
+final loansRepositoryProvider = Provider<LoansRepository>((ref) => LoansApiRepository(ref.watch(apiClientProvider), ref.watch(notaryHttpClientProvider)));
 
 class LoanQueueState {
   const LoanQueueState({required this.items, this.nextCursor, this.loadingMore = false, this.loadMoreFailed = false});

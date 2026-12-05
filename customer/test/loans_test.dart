@@ -11,6 +11,7 @@ import 'package:customer/features/loans/presentation/loan_providers.dart';
 import 'package:customer/features/loans/presentation/screens/apply_screen.dart';
 import 'package:customer/features/loans/presentation/screens/loan_screens.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:customer/features/loans/presentation/widgets/loan_ui.dart' show UpperCaseFormatter;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -94,6 +95,15 @@ void main() {
     });
   });
 
+  group('payout proof', () {
+    test('the loan knows when the office attached payout proof (that shows the Payout proof button)', () {
+      final paid = {..._loanJson(status: 'ACTIVE'), 'disbursement': {'disbursedAt': '2026-12-03T05:00:00.000Z', 'amountPaise': 945000, 'proof': {'mime': 'image/png', 'uploadedAt': '2026-12-03T05:00:00.000Z'}}};
+      expect(Loan.fromJson(paid).payoutProofMime, 'image/png');
+      expect(Loan.fromJson({...paid, 'disbursement': {'disbursedAt': '2026-12-03T05:00:00.000Z', 'amountPaise': 945000}}).payoutProofMime, isNull);
+      expect(_loan().payoutProofMime, isNull);
+    });
+  });
+
   group('product & quote models', () {
     final p = LoanProduct.fromJson(_productJson);
 
@@ -126,13 +136,10 @@ void main() {
       expect(nextStepFor(_loan(status: 'REJECTED')), NextStep.rejected);
     });
 
-    test('milestones and cancel rule', () {
+    test('milestones', () {
       expect(milestonesDone(_loan()), 1);
       expect(milestonesDone(_loan(status: 'APPROVED', checklist: {'documentsSubmitted': true, 'kycVerified': true, 'bankVerified': true})), 4);
       expect(milestonesDone(_loan(status: 'ACTIVE')), Milestone.values.length);
-      expect(canCancel(_loan()), isTrue);
-      expect(canCancel(_loan(status: 'APPROVED', checklist: {'agreementSigned': true})), isFalse);
-      expect(canCancel(_loan(status: 'ACTIVE')), isFalse);
     });
 
     test('loan reference is short and upper-case', () => expect(_loan().reference, '3F9A2C1B'));
@@ -239,6 +246,13 @@ void main() {
     });
   });
 
+  test('PAN letters become capitals whatever the keyboard sends', () {
+    const f = UpperCaseFormatter();
+    final out = f.formatEditUpdate(TextEditingValue.empty, const TextEditingValue(text: 'abcde1234f', selection: TextSelection.collapsed(offset: 10)));
+    expect(out.text, 'ABCDE1234F');
+    expect(out.selection.baseOffset, 10, reason: 'cursor stays where it was');
+  });
+
   group('screens', () {
     testWidgets('apply: shows a live quote and re-quotes when a chip is picked', (tester) async {
       final repo = _FakeLoans();
@@ -254,6 +268,40 @@ void main() {
       await tester.pumpAndSettle();
       expect(repo.quoted.last, 8000000);
       expect(find.text('₹79,000'), findsWidgets);
+    });
+
+    testWidgets('apply: the referral is its own step (3 of 4) and cannot be skipped', (tester) async {
+      final repo = _FakeLoans();
+      await tester.binding.setSurfaceSize(const Size(800, 2400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(_app(const ApplyScreen(productId: 'gold'), repo));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      expect(find.text('About you'), findsOneWidget);
+      expect(find.text('Referrer’s mobile number'), findsNothing, reason: 'no referral on the about-you step');
+
+      await tester.tap(find.text('Salaried'));
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), '35000');
+      await tester.enterText(fields.at(1), 'Acme Textiles');
+      await tester.enterText(fields.at(2), '12 MG Road, Pune');
+      await tester.enterText(fields.at(3), 'Rahul Sharma');
+      await tester.enterText(fields.at(4), '9876501234');
+      await tester.tap(find.text('Spouse'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Who referred you?'), findsOneWidget);
+      expect(find.text('3 of 4'), findsOneWidget);
+      expect(find.text('Referrer’s full name'), findsOneWidget);
+      expect(find.text('Referrer’s mobile number'), findsOneWidget);
+      await tester.tap(find.text('Review'));
+      await tester.pumpAndSettle();
+      expect(find.text('Who referred you?'), findsOneWidget, reason: 'cannot continue without a verified referrer');
+      expect(find.text('Enter the referrer’s full name.'), findsOneWidget);
+      expect(find.text('Enter the referrer’s 10-digit mobile number.'), findsOneWidget);
     });
 
     testWidgets('my loans: the open loan shows its next step and action', (tester) async {
@@ -276,7 +324,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Application in progress'), findsOneWidget); // under review: an application, not a loan yet
       expect(find.text('Go to my application'), findsOneWidget);
-      await tester.tap(find.text('Keep exploring'));
+      expect(find.text('Keep exploring'), findsNothing);
+      await tester.tapAt(const Offset(8, 8)); // tapping outside still closes it
       await tester.pumpAndSettle();
       expect(find.text('Application in progress'), findsNothing);
     });
@@ -296,7 +345,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Application in progress'), findsOneWidget);
       expect(find.text('Go to my application'), findsOneWidget);
-      expect(find.text('Keep exploring'), findsOneWidget);
+      expect(find.text('Keep exploring'), findsNothing);
       expect(find.text('How much do you need?'), findsNothing);
       expect(repo.quoted, isEmpty);
     });

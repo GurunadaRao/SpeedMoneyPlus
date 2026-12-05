@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/format/money.dart';
+import '../../../../core/theme/app_tokens.dart';
+import '../../../../core/ui/index.dart';
 import '../../../auth/presentation/auth_providers.dart';
 import '../../../ops_common/ops_common.dart';
 import '../../domain/accounting_models.dart';
@@ -43,21 +45,32 @@ class AccountingScreen extends ConsumerWidget {
       length: 4,
       child: Column(children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-          child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            OutlinedButton.icon(onPressed: () => _pickDate(context, ref), icon: const Icon(Icons.event), label: Text(date == null ? 'Latest' : 'As of $date')),
-            if (date != null) TextButton(onPressed: () => ref.read(reportDateProvider.notifier).set(null), child: const Text('Use latest')),
+          padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.md, 0),
+          child: Wrap(spacing: AppSpacing.xs, runSpacing: AppSpacing.xs, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            AppButton(label: date == null ? 'Latest' : 'As of $date', icon: Icons.event, variant: AppButtonVariant.secondary, onPressed: () => _pickDate(context, ref)),
+            if (date != null) AppButton(label: 'Use latest', variant: AppButtonVariant.ghost, onPressed: () => ref.read(reportDateProvider.notifier).set(null)),
             if (canManage)
-              OutlinedButton.icon(
+              AppButton(
+                label: 'Run snapshot',
+                icon: Icons.camera_alt_outlined,
+                variant: AppButtonVariant.secondary,
                 onPressed: () async {
                   final ok = await opsRun(context, () => ref.read(accountingRepositoryProvider).runSnapshot(date: date), success: 'Snapshot saved');
                   if (ok) _refresh(ref);
                 },
-                icon: const Icon(Icons.camera_alt_outlined),
-                label: const Text('Run snapshot'),
               ),
-            OutlinedButton.icon(onPressed: () => _export(context, ref, 'NPA register (CSV)', (r) => r.npaRegisterCsv()), icon: const Icon(Icons.download), label: const Text('NPA register')),
-            OutlinedButton.icon(onPressed: () => _export(context, ref, 'Loan book (CSV)', (r) => r.loanBookCsv()), icon: const Icon(Icons.download), label: const Text('Loan book')),
+            AppButton(
+              label: 'NPA register',
+              icon: Icons.download,
+              variant: AppButtonVariant.secondary,
+              onPressed: () => _export(context, ref, 'NPA register (CSV)', (r) => r.npaRegisterCsv()),
+            ),
+            AppButton(
+              label: 'Loan book',
+              icon: Icons.download,
+              variant: AppButtonVariant.secondary,
+              onPressed: () => _export(context, ref, 'Loan book (CSV)', (r) => r.loanBookCsv()),
+            ),
           ]),
         ),
         const TabBar(isScrollable: true, tabs: [Tab(text: 'Trial balance'), Tab(text: 'Profit & loss'), Tab(text: 'Balance sheet'), Tab(text: 'Investor report')]),
@@ -74,6 +87,11 @@ class AccountingScreen extends ConsumerWidget {
   }
 }
 
+/// One statement tab: a padded list holding a single card.
+Widget _tab(List<Widget> children) => ListView(padding: const EdgeInsets.all(AppSpacing.md), children: [
+      AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children)),
+    ]);
+
 Widget _lines(String title, List<AmountLine> lines) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       OpsSection(title),
       for (final l in lines) OpsRow('${l.code} · ${l.name}', formatPaise(l.amountPaise)),
@@ -84,27 +102,35 @@ class _TrialTab extends StatelessWidget {
   final TrialBalance t;
 
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: [
-        Row(children: [Expanded(child: Text('As of ${t.date}')), t.balanced ? const OpsChip.good('Balanced') : const OpsChip.bad('Out of balance')]),
-        const SizedBox(height: 8),
-        for (final l in t.lines)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Row(children: [
-              Expanded(flex: 3, child: Text('${l.code} · ${l.name}')),
-              Expanded(child: Text(l.debitPaise == 0 ? '' : formatPaise(l.debitPaise), textAlign: TextAlign.end)),
-              Expanded(child: Text(l.creditPaise == 0 ? '' : formatPaise(l.creditPaise), textAlign: TextAlign.end)),
-            ]),
-          ),
-        const Divider(),
-        Row(children: [
-          const Expanded(flex: 3, child: Text('Total', style: TextStyle(fontWeight: FontWeight.w700))),
-          Expanded(child: Text(formatPaise(t.totalDebitPaise), textAlign: TextAlign.end, style: const TextStyle(fontWeight: FontWeight.w700))),
-          Expanded(child: Text(formatPaise(t.totalCreditPaise), textAlign: TextAlign.end, style: const TextStyle(fontWeight: FontWeight.w700))),
-        ]),
-        const SizedBox(height: 4),
-        const Text('Debit, then credit.', style: TextStyle(fontSize: 12)),
-      ]);
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final bold = theme.textTheme.titleSmall;
+    return _tab([
+      Row(children: [
+        Expanded(child: Text('As of ${t.date}', style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant))),
+        const SizedBox(width: AppSpacing.xs),
+        t.balanced ? const OpsChip.good('Balanced') : const OpsChip.bad('Out of balance'),
+      ]),
+      const SizedBox(height: AppSpacing.xs),
+      for (final l in t.lines)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
+          child: Row(children: [
+            Expanded(flex: 3, child: Text('${l.code} · ${l.name}')),
+            Expanded(child: Text(l.debitPaise == 0 ? '' : formatPaise(l.debitPaise), textAlign: TextAlign.end)),
+            Expanded(child: Text(l.creditPaise == 0 ? '' : formatPaise(l.creditPaise), textAlign: TextAlign.end)),
+          ]),
+        ),
+      const Divider(),
+      Row(children: [
+        Expanded(flex: 3, child: Text('Total', style: bold)),
+        Expanded(child: Text(formatPaise(t.totalDebitPaise), textAlign: TextAlign.end, style: bold)),
+        Expanded(child: Text(formatPaise(t.totalCreditPaise), textAlign: TextAlign.end, style: bold)),
+      ]),
+      const SizedBox(height: AppSpacing.xxs),
+      Text('Debit, then credit.', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+    ]);
+  }
 }
 
 class _PnlTab extends StatelessWidget {
@@ -112,7 +138,7 @@ class _PnlTab extends StatelessWidget {
   final ProfitAndLoss p;
 
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: [
+  Widget build(BuildContext context) => _tab([
         Text('${p.from} to ${p.to}'),
         _lines('Income', p.income),
         OpsRow('Total income', formatPaise(p.totalIncomePaise), bold: true),
@@ -128,7 +154,7 @@ class _BalanceTab extends StatelessWidget {
   final BalanceSheet b;
 
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: [
+  Widget build(BuildContext context) => _tab([
         Text('As of ${b.date}'),
         _lines('Assets', b.assets),
         OpsRow('Total assets', formatPaise(b.totalAssetsPaise), bold: true),
@@ -143,7 +169,7 @@ class _InvestorTab extends StatelessWidget {
   final InvestorReport r;
 
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: [
+  Widget build(BuildContext context) => _tab([
         Text('As of ${r.date}'),
         const OpsSection('Portfolio'),
         OpsRow('Assets under management', formatPaise(r.aumPaise), bold: true),

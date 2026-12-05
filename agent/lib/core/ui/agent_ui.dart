@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../network/api_client.dart';
 import '../theme/app_colors.dart';
+import 'app_state_view.dart';
+export 'app_state_view.dart' show AppStateKind, AppStateView;
 
 /// Standard page padding and gap between stacked blocks.
 const double kPagePadding = 16;
@@ -12,6 +14,9 @@ void showMessage(BuildContext context, String text) =>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
 String errorText(Object e) => e is ApiException ? e.message : 'Something went wrong. Please try again.';
+
+/// First letter of a name for an avatar; `?` when blank.
+String initialOf(String name) => name.trim().isEmpty ? '?' : name.trim().characters.first.toUpperCase();
 
 /// A page with a title, a back arrow and a scrolling body, with an optional pinned bottom action.
 class ScreenPage extends StatelessWidget {
@@ -203,15 +208,16 @@ class ButtonSpinner extends StatelessWidget {
 }
 
 class EmptyState extends StatelessWidget {
-  const EmptyState(this.message, {super.key});
+  const EmptyState(this.message, {super.key, this.kind = AppStateKind.empty, this.compact = false});
   final String message;
+  final AppStateKind kind;
+  final bool compact;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
-        child: Center(
-          child: Text(message, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: AppColors.textSecondary)),
-        ),
+  Widget build(BuildContext context) => AppStateView(
+        kind: kind,
+        message: message,
+        compact: compact,
       );
 }
 
@@ -226,13 +232,16 @@ class AsyncBody<T> extends StatelessWidget {
   Widget build(BuildContext context) => value.when(
         data: data,
         loading: () => const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())),
-        error: (e, _) => Panel(
-          child: Column(children: [
-            const Icon(Icons.error_outline, color: AppColors.error, size: 32),
-            const SizedBox(height: 8),
-            Text(errorText(e), textAlign: TextAlign.center),
-            if (onRetry != null) TextButton(onPressed: onRetry, child: const Text('Try again')),
-          ]),
-        ),
+        error: (e, _) {
+          final isOffline = e is ApiException && e.status == 0;
+          return Panel(
+            child: AppStateView(
+              kind: isOffline ? AppStateKind.offline : AppStateKind.error,
+              message: errorText(e),
+              compact: true,
+              action: onRetry != null ? TextButton(onPressed: onRetry, child: const Text('Try again')) : null,
+            ),
+          );
+        },
       );
 }

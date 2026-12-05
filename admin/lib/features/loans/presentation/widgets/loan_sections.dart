@@ -156,7 +156,7 @@ class LoanChecklist extends StatelessWidget {
         tick('KYC verified', c.kycVerified),
         tick('Bank details submitted', c.bankSubmitted),
         tick('Bank details verified', c.bankVerified),
-        tick('Agreement signed${d.agreementSignedAt == null ? '' : ' on ${_date.format(d.agreementSignedAt!)}'}', c.agreementSigned),
+        tick('Sanction letter signed${d.agreementSignedAt == null ? '' : ' on ${_date.format(d.agreementSignedAt!)}'}', c.agreementSigned),
         if (d.hasOpenReturns) ...[
           const Divider(),
           Text('Sent back to the customer', style: Theme.of(context).textTheme.titleSmall),
@@ -199,10 +199,13 @@ class LoanIdentity extends StatelessWidget {
 }
 
 class LoanRepayment extends StatelessWidget {
-  const LoanRepayment({super.key, required this.d, required this.payments, this.onReverse});
+  const LoanRepayment({super.key, required this.d, required this.payments, this.onReverse, this.onViewProof});
   final LoanDetail d;
   final AsyncValue<List<LoanPayment>> payments;
   final void Function(LoanPayment payment)? onReverse;
+
+  /// Opens the payout proof (screenshot / bank advice); null hides the button.
+  final VoidCallback? onViewProof;
 
   @override
   Widget build(BuildContext context) {
@@ -216,6 +219,11 @@ class LoanRepayment extends StatelessWidget {
         if (s.nextDueDate != null) _Row('Next due', s.nextDueDate!),
         if (d.disbursement.disbursedAt != null) _Row('Paid out', '${formatPaise(d.disbursement.amountPaise ?? 0)} on ${_date.format(d.disbursement.disbursedAt!)}'),
         if (d.disbursement.utr != null) _Row('Bank UTR', d.disbursement.utr!),
+        if (d.disbursement.disbursedAt != null)
+          Row(children: [
+            Expanded(child: Text(d.disbursement.proof == null ? 'Payout proof: not added yet' : 'Payout proof (visible to the customer)')),
+            if (d.disbursement.proof != null && onViewProof != null) TextButton(onPressed: onViewProof, child: const Text('View')),
+          ]),
         const Divider(),
         for (final i in d.schedule)
           _Row('${i.n}. ${i.dueDate}', '${formatPaise(i.paidPaise)} of ${formatPaise(i.duePaise)} · ${i.status}'),

@@ -69,10 +69,20 @@ async function signedLoan(h, adm, cust, productId, verifier = adm, { emiStart = 
   const loanId = await bankVerifiedLoan(h, adm, cust, productId, verifier, over);
   h.config.devOtpBypass = true; // OTP is 123456, no SMS
   // When EMIs start is part of what is signed (the office's EMI day, this month or next): choose it first.
-  const { kfsHash } = h.expect(await h.api('POST', `/api/loans/${loanId}/emi-start`, { token: cust.token, body: { start: emiStart } }), 200);
-  const { proofId } = h.expect(await h.api('POST', `/api/loans/${loanId}/esign/start`, { token: cust.token, body: { kfsHash } }), 201);
-  h.expect(await h.api('POST', `/api/loans/${loanId}/esign/verify`, { token: cust.token, body: { kfsHash, proofId, otp: '123456' } }), 200);
-  return loanId;
+  let { kfsHash } = h.expect(await h.api('POST', `/api/loans/${loanId}/emi-start`, { token: cust.token, body: { start: emiStart } }), 200);
+  // The KFS freezes the lending policy and grievance officer (one shared config doc). Test files running in parallel
+  // change that doc, so the terms can change between reading and signing: like the app, re-read and sign again.
+  const changed = (r) => r.status === 409 && r.body?.error?.code === 'KFS_CHANGED';
+  for (let attempt = 1; ; attempt += 1) {
+    const start = await h.api('POST', `/api/loans/${loanId}/esign/start`, { token: cust.token, body: { kfsHash } });
+    const res = changed(start) ? start
+      : await h.api('POST', `/api/loans/${loanId}/esign/verify`, { token: cust.token, body: { kfsHash, proofId: h.expect(start, 201).proofId, otp: '123456' } });
+    if (!changed(res) || attempt === 3) {
+      h.expect(res, 200);
+      return loanId;
+    }
+    kfsHash = h.expect(await h.api('GET', `/api/loans/${loanId}/kfs`, { token: cust.token }), 200).kfsHash;
+  }
 }
 
 // A disbursed (ACTIVE) loan. Three different admins play the three roles the separation-of-duties rules require.

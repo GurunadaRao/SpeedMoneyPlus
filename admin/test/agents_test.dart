@@ -119,22 +119,29 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text("Enter the agent's name"), findsOneWidget);
     expect(find.text('Enter a 10-digit mobile number'), findsOneWidget);
-    expect(find.text('Use at least 12 characters'), findsOneWidget);
+    expect(find.text('Enter a password'), findsOneWidget);
     expect(repo.calls, isEmpty);
   });
 
-  test('staff password: same rules as the server, checked before sending', () {
-    expect(staffPasswordError('Short1A'), 'Use at least 12 characters');
-    expect(staffPasswordError('alllowercase123'), 'Use upper and lower case letters and a digit');
-    expect(staffPasswordError('NoDigitsHereAtAll'), 'Use upper and lower case letters and a digit');
-    expect(staffPasswordError('Suresh-Field-2026', name: 'Suresh Kumar', email: 'agent1@sm.in'), contains('name or email'));
-    expect(staffPasswordError('Agent1-Field-2026', name: 'Suresh Kumar', email: 'agent1@sm.in'), contains('name or email'));
-    expect(staffPasswordError('Blue-Mango-Train-42', name: 'Suresh Kumar', email: 'agent1@sm.in'), isNull);
+  test('agent password: no strength rules, same as the server (1–128 characters)', () {
+    for (final ok in ['a', 'agent', 'Short1A', 'alllowercase123', 'Agent1-Field-2026']) {
+      expect(staffPasswordError(ok, name: 'Suresh Kumar', email: 'agent1@sm.in'), isNull, reason: ok);
+    }
+    expect(staffPasswordError(''), 'Enter a password');
+    expect(staffPasswordError('x' * 129), 'Use at most 128 characters');
   });
 
   test('the server says which password rule failed', () {
     expect(ApiException(422, 'WEAK_PASSWORD', {'rule': 'upper, lower case and a digit'}).message, 'That password is too weak. It needs upper, lower case and a digit.');
     expect(ApiException(422, 'WEAK_PASSWORD').message, 'That password is too weak.');
+  });
+
+  test('a refused action says why, never just "Something went wrong"', () {
+    expect(ApiException(409, 'OPEN_LOAN_EXISTS').message, contains('still has an open loan'));
+    expect(ApiException(409, 'SOME_NEW_RULE').message, 'Some new rule.', reason: 'a code with no message still explains itself');
+    for (final e in [ApiException(500, 'INTERNAL'), ApiException(503, 'PAYMENT_PROVIDER_UNAVAILABLE'), ApiException(400, '')]) {
+      expect(e.message, 'Something went wrong. Please try again.', reason: 'only real failures stay generic');
+    }
   });
 
   testWidgets('a submitted handover can be confirmed', (t) async {

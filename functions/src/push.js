@@ -1,12 +1,15 @@
 // Push delivery for in-app notifications (Phase 3 M9). The API server writes every notification inside the business
-// transaction; a Cloud Function fires once that write is COMMITTED (functions/index.js) and calls deliver(). So a
-// retried transaction never pushes twice, and a rolled-back one never pushes at all.
+// transaction; deliver() runs once that write is COMMITTED, called by the API server's listener
+// (server/src/notifications/pushDelivery.js) and/or the Cloud Functions (functions/index.js). So a retried transaction
+// never pushes twice, and a rolled-back one never pushes at all.
+// Two identical copies, because each package deploys on its own: server/src/notifications/push.js and
+// functions/src/push.js. Change both (server/test/integration/pushDelivery.test.js fails when they differ).
 //   - PII-free: the push carries a generic title per type, one generic body and a deep link. The full text stays in
 //     the in-app inbox, which the app opens from the link.
 //   - Once per notification: push_receipts/{hash(path)} is created before sending (create fails if it exists). If
-//     sending throws, the receipt is removed so the platform's retry can try again.
+//     sending throws, the receipt is removed so a retry can try again.
 //   - Dead tokens (uninstalled app, expired token) reported by FCM are deleted.
-//   - Nothing is sent to erased customers or to suspended agents/admins.
+//   - Nothing is sent to archived (or legacy erased) customers or to suspended agents/admins.
 const crypto = require('node:crypto');
 
 const DEAD_TOKEN = new Set(['messaging/registration-token-not-registered', 'messaging/invalid-registration-token']);
@@ -86,7 +89,7 @@ function linkFor(kind, type, requestId) {
   }
   if (kind === 'agent') return id && type !== 'loan_unassigned' ? `/loans/${id}` : '/notifications';
   if (type === 'profile_edit_requested' && id) return `/admin/requests/${id}`;
-  return id && id.startsWith('ln_') ? `/admin/loans/${id}` : '/admin/notifications';
+  return id && /^(SML|ln_)/.test(id) ? `/admin/loans/${id}` : '/admin/notifications'; // SML…: loan number; ln_…: older loans
 }
 
 // The FCM message, without tokens. Built only from the type, the id and the link: never from the stored texts.
@@ -108,7 +111,7 @@ const tokensOf = async (db, ownerPath) => (await db.collection(`${ownerPath}/fcm
 async function recipients(db, aud) {
   if (aud.kind === 'customer') {
     const u = (await db.doc(`users/${aud.ownerId}`).get()).data();
-    return !u || u.accountStatus === 'erased' ? [] : tokensOf(db, `users/${aud.ownerId}`);
+    return !u || ['archived', 'erased'].includes(u.accountStatus) ? [] : tokensOf(db, `users/${aud.ownerId}`);
   }
   if (aud.kind === 'agent') {
     const a = (await db.doc(`agents/${aud.ownerId}`).get()).data();

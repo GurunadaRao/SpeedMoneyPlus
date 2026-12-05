@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../../core/network/signed_upload.dart';
 import '../domain/notary_models.dart';
 
 /// Admin-only notary documents kept under a customer (`/api/admin/customers/:uid/notary`, `/api/admin/notary/*`).
@@ -36,18 +37,7 @@ class NotaryApiRepository implements NotaryRepository {
   Future<NotaryDocument> upload(String uid, {required NotaryFile file, required String title, required NotaryCategory category, String? note}) async {
     final mime = file.mime ?? (throw ApiException(422, 'UNSUPPORTED_FILE_TYPE'));
     final sign = await _api.post('/api/admin/customers/$uid/notary/sign', body: {'mime': mime, 'sizeBytes': file.size});
-    final target = (sign['upload'] as Map?)?.cast<String, dynamic>() ?? const {};
-    final url = Uri.tryParse(target['url'] as String? ?? '');
-    if (url == null || !url.hasScheme) throw ApiException(0, 'FILE_NOT_UPLOADED');
-    final headers = {for (final e in ((target['headers'] as Map?) ?? const {}).entries) '${e.key}': '${e.value}'};
-    try {
-      final res = await _http.put(url, headers: headers, body: file.bytes).timeout(const Duration(seconds: 60));
-      if (res.statusCode < 200 || res.statusCode >= 300) throw ApiException(res.statusCode, 'FILE_NOT_UPLOADED');
-    } on ApiException {
-      rethrow;
-    } catch (_) {
-      throw ApiException(0, 'FILE_NOT_UPLOADED');
-    }
+    await putSignedUpload(_http, sign['upload'], file.bytes);
     final created = await _api.post('/api/admin/customers/$uid/notary', body: {
       'docId': sign['docId'],
       'fileRef': sign['fileRef'],

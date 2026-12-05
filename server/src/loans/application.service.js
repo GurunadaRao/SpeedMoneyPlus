@@ -1,6 +1,6 @@
 // Quote → apply → read → cancel. The loan is created by ONE transaction that also takes the customer's single-loan lock,
 // freezes the quote (so later product/charge edits never change this loan) and links the verified referral.
-//   loans/{ln_…} = { loanId, uid, status, product{productId,title,version}, terms{principalPaise,tenureMonths,flatRateBps,frequency},
+//   loans/{SML…} = { loanId, uid, status, product{productId,title,version}, terms{principalPaise,tenureMonths,flatRateBps,frequency},
 //     quote{frozen: interest, total, instalments[], charges[], net payout, APR}, employment{}, nominee{}, referral{}|null,
 //     assetDocRequired, checklist{}, returns{}, kyc|null, bank|null, version, createdAt, updatedAt, … }
 const { z } = require('zod');
@@ -11,14 +11,14 @@ const { audit } = require('../lib/audit');
 const idempotency = require('../lib/idempotency');
 const { notifyAdmins, notifyCustomer } = require('../lib/notify');
 const { bump } = require('../lib/versioned');
-const { phone } = require('../lib/validators');
+const { phone, personName } = require('../lib/validators');
 const { quote: price } = require('../finance');
 const products = require('./products.service');
 const charges = require('./charges.service');
 const referrals = require('./referral.service');
 const lending = require('./lending');
 const { fsm, terminalFields } = require('./loan.fsm');
-const { newId, ID, loanRef, timeline } = require('./common');
+const { newLoanId, ID, loanRef, timeline } = require('./common');
 const { customerLoan } = require('./dto');
 const { nomineeStorage } = require('./schemas');
 
@@ -30,7 +30,6 @@ const quoteSchema = z.object({
   frequency: z.enum(['monthly', 'biweekly']),
 }).strict();
 
-const personName = z.string().trim().min(3).max(60).regex(/^\p{L}[\p{L} .'-]*$/u);
 const applySchema = quoteSchema.extend({
   employmentType: z.enum(['salaried', 'self_employed', 'micro_enterprise', 'agriculture']),
   monthlyIncomePaise: z.number().int().positive(),
@@ -70,6 +69,7 @@ const { ageOn } = require('../lib/age');
 
 async function apply(uid, rawBody, idemKey) {
   const b = applySchema.parse(rawBody);
+  if (config.policy.referralRequired && !b.referralId) throw new AppError(422, 'REFERRAL_REQUIRED');
   return db().runTransaction(async (tx) => {
     const idem = await idempotency.begin(tx, uid, idemKey, rawBody);
     if (idem.replay !== undefined) return idem.replay;
@@ -94,7 +94,7 @@ async function apply(uid, rawBody, idemKey) {
     const ref = b.referralId ? await referrals.readForAttach(tx, uid, b.referralId, { applicantPhone: user.phone, nomineePhone: b.nominee.phone }) : null;
 
     // ── writes ──
-    const loanId = newId('ln');
+    const loanId = newLoanId();
     const loan = {
       loanId, uid, status: 'UNDER_REVIEW',
       product: { productId: product.productId, title: product.title, version: product.version },
@@ -102,7 +102,7 @@ async function apply(uid, rawBody, idemKey) {
       quote: frozen,
       employment: { type: b.employmentType, monthlyIncomePaise: b.monthlyIncomePaise, employerName: b.employerName, employerAddress: b.employerAddress },
       nominee: nomineeStorage(loanId, b.nominee),
-      referral: ref ? { referralId: ref.referralId, phoneMasked: ref.phoneMasked, verifiedAt: ref.verifiedAt } : null,
+      referral: ref ? { referralId: ref.referralId, name: ref.name ?? null, phoneMasked: ref.phoneMasked, verifiedAt: ref.verifiedAt } : null,
       assetDocRequired: product.assetDocThresholdPaise !== null && b.principalPaise >= product.assetDocThresholdPaise,
       checklist: { documentsSubmitted: false, kycVerified: false, bankSubmitted: false, bankVerified: false, agreementSigned: false },
       returns: {}, kyc: null, bank: null, slaNotified: false, version: 1, createdAt: now, updatedAt: now,

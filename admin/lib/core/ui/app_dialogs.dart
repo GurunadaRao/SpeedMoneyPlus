@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_tokens.dart';
+import 'app_button.dart';
 
 /// Decision or irreversible-action dialog (sign out, remove a document, cancel a payment, discard changes).
 /// Returns true only if the user confirmed. State the consequence in [message]. Not for success or info
@@ -84,4 +85,49 @@ Future<T?> showAppSheet<T>(
       );
     },
   );
+}
+
+/// The console's form dialog: title, scrollable [content] up to [width] wide, a ghost Cancel and one kit
+/// [AppButton] confirm. Put it directly in a `showDialog` builder. Cancel pops with this widget's own context,
+/// which lives inside the dialog route, so it can never pop the page underneath (that blanked the console once).
+/// [onConfirm] null disables the confirm; [busy] shows its spinner and disables Cancel; [cancelLabel] null
+/// hides Cancel (a dialog with a single action).
+class AppFormDialog extends StatelessWidget {
+  const AppFormDialog({
+    super.key,
+    required this.title,
+    required this.content,
+    required this.confirmLabel,
+    required this.onConfirm,
+    this.cancelLabel = 'Cancel',
+    this.destructive = false,
+    this.busy = false,
+    this.width = 420,
+  });
+
+  final String title;
+  final Widget content;
+  final String confirmLabel;
+  final VoidCallback? onConfirm;
+  final String? cancelLabel;
+  final bool destructive;
+  final bool busy;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(title),
+        contentPadding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.lg),
+        content: SizedBox(width: width, child: SingleChildScrollView(child: content)),
+        actions: [
+          if (cancelLabel != null)
+            AppButton(label: cancelLabel!, variant: AppButtonVariant.ghost, onPressed: busy ? null : () => Navigator.pop(context)),
+          AppButton(
+            label: confirmLabel,
+            variant: destructive ? AppButtonVariant.danger : AppButtonVariant.primary,
+            isLoading: busy,
+            onPressed: onConfirm,
+          ),
+        ],
+      );
 }

@@ -38,7 +38,7 @@ class LoanDocument {
   const LoanDocument({required this.docId, required this.title, required this.status, this.type = '', this.serial, this.generatedAt});
   final String docId;
 
-  /// agreement | disbursement_certificate | payment_receipt | closure_certificate
+  /// agreement | disbursement_letter | emi_invoice | noc (older loans: disbursement_certificate, receipt, closure_certificate)
   final String type;
   final String title;
   final String status; // active | revoked | preparing

@@ -142,7 +142,17 @@ class FakeLoansRepository implements LoansRepository {
   Future<LoanDetail> startDisbursement(String loanId) => _do('startPayout', () => current);
 
   @override
-  Future<LoanDetail> confirmDisbursement(String loanId, {required String utr, required int amountPaise, String? remarks}) => _do('confirmPayout:$utr:$amountPaise', () => current);
+  Future<LoanDetail> confirmDisbursement(String loanId, {required String utr, required int amountPaise, String? remarks, String? proofFileRef}) =>
+      _do('confirmPayout:$utr:$amountPaise:$proofFileRef', () => current);
+
+  @override
+  Future<String> uploadPayoutProof(String loanId, {required List<int> bytes, required String mime}) => _do('uploadProof:$mime:${bytes.length}', () => 'payout/ref');
+
+  @override
+  Future<LoanDetail> attachPayoutProof(String loanId, {required String fileRef}) => _do('attachProof:$fileRef', () => current);
+
+  @override
+  Future<({Uri url, String mime})> payoutProofLink(String loanId) => _do('proofLink', () => (url: Uri.parse('https://example.test/proof.png'), mime: 'image/png'));
 
   @override
   Future<void> recordPayment(String loanId, {required int amountPaise, required String channel, required String reference}) => _do('pay:$amountPaise:$channel:$reference', () {});

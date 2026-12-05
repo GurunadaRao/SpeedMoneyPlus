@@ -119,7 +119,7 @@ class DataRequest {
   String get typeLabel => switch (type) {
         'access' => 'Copy of my data',
         'correction' => 'Correct my data',
-        'erasure' => 'Erase my data',
+        'erasure' => 'Close my account', // approved = sign-in removed; records kept as lending law requires
         _ => type,
       };
 

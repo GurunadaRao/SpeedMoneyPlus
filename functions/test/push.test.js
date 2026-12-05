@@ -93,12 +93,14 @@ test('delivery against Firestore', { skip: !EMU && 'run via npm run test:emu' },
     assert.equal(fcm.calls.length, 1, 'never pushed twice');
   });
 
-  await t.test('erased customers and suspended agents get nothing; no tokens is fine', async () => {
-    const uid = `u${id()}`;
-    await db.doc(`users/${uid}`).set({ uid, accountStatus: 'erased' });
-    await addToken(`users/${uid}`, token('x'));
+  await t.test('archived / erased customers and suspended agents get nothing; no tokens is fine', async () => {
     const fcm = fake();
-    assert.equal((await deliver({ db, messaging: fcm, path: `users/${uid}/notifications/${id()}`, data: notification })).recipients, 0);
+    for (const accountStatus of ['archived', 'erased']) {
+      const uid = `u${id()}`;
+      await db.doc(`users/${uid}`).set({ uid, accountStatus });
+      await addToken(`users/${uid}`, token(accountStatus));
+      assert.equal((await deliver({ db, messaging: fcm, path: `users/${uid}/notifications/${id()}`, data: notification })).recipients, 0, accountStatus);
+    }
     const agentId = `agt_${id()}`;
     await db.doc(`agents/${agentId}`).set({ agentId, status: 'suspended' });
     await addToken(`agents/${agentId}`, token('y'));

@@ -5,6 +5,7 @@ const { audit } = require('../lib/audit');
 const { toMsg91Identifier } = require('../lib/validators');
 const { assertStrongPassword } = require('../lib/passwordPolicy');
 const proofs = require('./proof.service');
+const { newCustomerId } = require('../loans/common');
 
 const users = (uid) => db().doc(`users/${uid}`);
 const session = (uid) => db().doc(`onboarding_sessions/${uid}`);
@@ -64,7 +65,7 @@ async function register({ phoneProof, emailProof, password }) {
 
   let uid;
   try {
-    ({ uid } = await auth().createUser({ email, password, phoneNumber: phone, emailVerified: true }));
+    ({ uid } = await auth().createUser({ uid: newCustomerId(), email, password, phoneNumber: phone, emailVerified: true }));
   } catch (e) {
     if (e.code === 'auth/email-already-exists') throw new AppError(409, 'EMAIL_IN_USE');
     if (e.code === 'auth/phone-number-already-exists') throw new AppError(409, 'PHONE_IN_USE');

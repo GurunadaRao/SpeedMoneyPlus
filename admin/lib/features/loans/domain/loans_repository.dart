@@ -18,7 +18,13 @@ abstract interface class LoansRepository {
 
   // Payout (two different people)
   Future<LoanDetail> startDisbursement(String loanId);
-  Future<LoanDetail> confirmDisbursement(String loanId, {required String utr, required int amountPaise, String? remarks});
+  Future<LoanDetail> confirmDisbursement(String loanId, {required String utr, required int amountPaise, String? remarks, String? proofFileRef});
+
+  // Payout proof (screenshot / bank advice of the transfer; the customer sees it too)
+  /// Signs and uploads the file; returns the `fileRef` to pass to [confirmDisbursement] or [attachPayoutProof].
+  Future<String> uploadPayoutProof(String loanId, {required List<int> bytes, required String mime});
+  Future<LoanDetail> attachPayoutProof(String loanId, {required String fileRef});
+  Future<({Uri url, String mime})> payoutProofLink(String loanId);
 
   // Repayment
   Future<void> recordPayment(String loanId, {required int amountPaise, required String channel, required String reference});
@@ -29,7 +35,7 @@ abstract interface class LoansRepository {
   Future<SensitiveIdentity> viewIdentity(String loanId);
   Future<Uri> documentLink(String loanId, String docId);
 
-  // Generated PDFs (agreement, certificates, receipts)
+  // Generated PDFs (agreement, disbursement letter, EMI invoices, No Objection Certificate)
   Future<List<GeneratedDocument>> generatedDocuments(String loanId);
   Future<Uri> generatedDocumentLink(String docId);
   Future<void> retryGeneratedDocument(String docId);

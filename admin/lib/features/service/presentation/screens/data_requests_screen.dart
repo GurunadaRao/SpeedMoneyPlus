@@ -3,6 +3,8 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/auth/admin_permissions.dart';
+import '../../../../core/theme/app_tokens.dart';
+import '../../../../core/ui/index.dart';
 import '../../../../core/widgets/async_view.dart';
 import '../../../../core/widgets/permission_gate.dart';
 import '../../../../core/widgets/status_pill.dart';
@@ -13,7 +15,7 @@ import '../service_providers.dart';
 final _day = DateFormat('d MMM y');
 
 /// Customers' data-rights requests (copy, correction, erasure). Each must be answered by its due date. Approving an
-/// erasure really erases the customer's data, so it asks for a written reason first.
+/// erasure archives the customer (sign-in removed, records kept as lending law requires), so it asks for a written reason first.
 class DataRequestsScreen extends ConsumerStatefulWidget {
   const DataRequestsScreen({super.key});
 
@@ -25,7 +27,7 @@ class _DataRequestsScreenState extends ConsumerState<DataRequestsScreen> {
   String? _status = 'pending';
 
   Widget _chip(String label, String? value) => Padding(
-        padding: const EdgeInsets.only(right: 8),
+        padding: const EdgeInsets.only(right: AppSpacing.xs),
         child: ChoiceChip(label: Text(label), selected: _status == value, onSelected: (_) => setState(() => _status = value)),
       );
 
@@ -33,9 +35,9 @@ class _DataRequestsScreenState extends ConsumerState<DataRequestsScreen> {
     final erasure = approve && r.type == 'erasure';
     final note = await showReasonDialog(
       context,
-      title: approve ? (erasure ? 'Approve and erase data' : 'Approve request') : 'Decline request',
+      title: approve ? (erasure ? 'Approve and archive customer' : 'Approve request') : 'Decline request',
       label: 'Note for the record (min 5 characters)',
-      confirmLabel: approve ? (erasure ? 'Erase' : 'Approve') : 'Decline',
+      confirmLabel: approve ? (erasure ? 'Archive' : 'Approve') : 'Decline',
       destructive: erasure || !approve,
     );
     if (note == null) return;
@@ -58,7 +60,7 @@ class _DataRequestsScreenState extends ConsumerState<DataRequestsScreen> {
           height: 56,
           child: ListView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
             children: [_chip('Pending', 'pending'), _chip('Completed', 'completed'), _chip('Declined', 'rejected'), _chip('All', null)],
           ),
         ),
@@ -89,32 +91,34 @@ class _RequestCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final late = r.isPending && r.dueAt != null && r.dueAt!.isBefore(DateTime.now());
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(child: Text(r.typeLabel, style: Theme.of(context).textTheme.titleSmall)),
-            StatusPill(r.statusLabel, tone: r.isPending ? PillTone.warn : (r.status == 'completed' ? PillTone.good : PillTone.neutral)),
-          ]),
-          const SizedBox(height: 4),
-          Text('Customer ${r.uid}', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-          if (r.createdAt != null) Text('Asked ${_day.format(r.createdAt!)}', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-          if (r.isPending && r.dueAt != null)
-            Text('Due ${_day.format(r.dueAt!)}${late ? ' (overdue)' : ''}', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: late ? Theme.of(context).colorScheme.error : Theme.of(context).colorScheme.onSurfaceVariant)),
-          if (r.details != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(r.details!)),
-          if (r.decisionNote != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Decision: ${r.decisionNote}', style: const TextStyle(fontStyle: FontStyle.italic))),
-          if (r.isPending)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Wrap(spacing: 8, children: [
-                FilledButton(onPressed: () => onDecide(true), child: Text(r.type == 'erasure' ? 'Approve and erase' : 'Approve')),
-                OutlinedButton(onPressed: () => onDecide(false), child: const Text('Decline')),
-              ]),
-            ),
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final muted = theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant);
+    final erasure = r.type == 'erasure';
+    return AppCard(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text(r.typeLabel, style: theme.textTheme.titleSmall)),
+          const SizedBox(width: AppSpacing.xs),
+          StatusPill(r.statusLabel, tone: r.isPending ? PillTone.warn : (r.status == 'completed' ? PillTone.good : PillTone.neutral)),
         ]),
-      ),
+        const SizedBox(height: AppSpacing.xxs),
+        Text('Customer ${r.uid}', style: muted),
+        if (r.createdAt != null) Text('Asked ${_day.format(r.createdAt!)}', style: muted),
+        if (r.isPending && r.dueAt != null) Text('Due ${_day.format(r.dueAt!)}${late ? ' (overdue)' : ''}', style: late ? muted?.copyWith(color: cs.error) : muted),
+        if (r.details != null) Padding(padding: const EdgeInsets.only(top: AppSpacing.xs), child: Text(r.details!)),
+        if (r.decisionNote != null)
+          Padding(padding: const EdgeInsets.only(top: AppSpacing.xs), child: Text('Decision: ${r.decisionNote}', style: muted?.copyWith(fontStyle: FontStyle.italic))),
+        if (r.isPending)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: Wrap(spacing: AppSpacing.xs, runSpacing: AppSpacing.xs, children: [
+              AppButton(label: erasure ? 'Approve and archive' : 'Approve', variant: erasure ? AppButtonVariant.danger : AppButtonVariant.primary, onPressed: () => onDecide(true)),
+              AppButton(label: 'Decline', variant: AppButtonVariant.secondary, onPressed: () => onDecide(false)),
+            ]),
+          ),
+      ]),
     );
   }
 }

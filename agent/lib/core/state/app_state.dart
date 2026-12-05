@@ -35,27 +35,23 @@ class AppSessionState {
   const AppSessionState({
     this.hasCompletedSplash = false,
     this.isLocked = false,
-    this.selectedTab = 0,
   });
 
   final bool hasCompletedSplash;
   final bool isLocked;
-  final int selectedTab;
 
   AppSessionState copyWith({
     bool? hasCompletedSplash,
     bool? isLocked,
-    int? selectedTab,
   }) {
     return AppSessionState(
       hasCompletedSplash: hasCompletedSplash ?? this.hasCompletedSplash,
       isLocked: isLocked ?? this.isLocked,
-      selectedTab: selectedTab ?? this.selectedTab,
     );
   }
 }
 
-/// Manages app-level session lock and navigation tab state.
+/// Manages app-level session lock state.
 class AppSessionNotifier extends Notifier<AppSessionState> {
   @override
   AppSessionState build() => const AppSessionState();
@@ -65,8 +61,6 @@ class AppSessionNotifier extends Notifier<AppSessionState> {
   void lockSession() => state = state.copyWith(isLocked: true);
 
   void unlockSession() => state = state.copyWith(isLocked: false);
-
-  void setTab(int index) => state = state.copyWith(selectedTab: index);
 
   Future<void> signOut() async {
     await ref.read(pushCoordinatorProvider).unregister(); // while the request can still authenticate

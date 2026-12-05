@@ -101,8 +101,7 @@ async function setAdminPassword(byUid, rawId, raw) {
 
 // ── agents ──
 async function createAgent(byUid, raw) {
-  const b = agentCreate.parse(raw);
-  strongPassword(b.password, [b.email.split('@')[0], ...b.name.split(/\s+/)]);
+  const b = agentCreate.parse(raw); // agent passwords: any 1–128 characters (owner's decision, no strength rules)
   const agentId = await agentRepo.create({ email: b.email, name: b.name, phone: b.phone, passwordRecord: await hasher.hash(b.password), createdBy: byUid });
   return agentView(await agentRepo.getAgent(agentId));
 }
@@ -131,8 +130,7 @@ async function setAgentStatus(byUid, rawId, raw) {
 
 async function setAgentPassword(byUid, rawId, raw) {
   const a = await getAgentOr404(rawId);
-  const b = passwordBody.parse(raw);
-  strongPassword(b.password, [(a.email || '').split('@')[0], ...a.name.split(/\s+/)].filter(Boolean));
+  const b = passwordBody.parse(raw); // any 1–128 characters (no strength rules for agents)
   await agentRepo.setPassword(a.agentId, await hasher.hash(b.password), byUid);
   await revokeSessions(a.agentId);
   return { ok: true };

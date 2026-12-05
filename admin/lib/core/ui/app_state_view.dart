@@ -6,7 +6,26 @@ import '../theme/app_tokens.dart';
 import 'app_button.dart';
 import 'app_card.dart';
 
-enum AppStateKind { empty, error, offline, notFound }
+enum AppStateKind { empty, noResults, error, offline, notFound, emptyInbox, emptyDocuments, accessDenied }
+
+const _stateAssets = <AppStateKind, String>{
+  AppStateKind.empty: 'assets/images/states/state_empty.png',
+  AppStateKind.noResults: 'assets/images/states/state_no_results.png',
+  AppStateKind.error: 'assets/images/states/state_error.png',
+  AppStateKind.offline: 'assets/images/states/state_offline.png',
+  AppStateKind.notFound: 'assets/images/states/state_404.png',
+  AppStateKind.emptyInbox: 'assets/images/states/state_empty_inbox.png',
+  AppStateKind.emptyDocuments: 'assets/images/states/state_empty_docs.png',
+  AppStateKind.accessDenied: 'assets/images/states/state_access_denied.png',
+};
+
+/// Pre-warms core state PNGs in Flutter's [ImageCache] so empty/error views render with zero decode delay.
+Future<void> precacheStateIllustrations(BuildContext context) async {
+  for (final path in _stateAssets.values) {
+    if (!context.mounted) return;
+    await precacheImage(AssetImage(path), context).catchError((_) {});
+  }
+}
 
 /// Full-area state for a data screen: nothing here yet, the load failed, no connection, or not found.
 /// Centered, no surrounding card, one optional action. An error is never rendered as an empty state, and a
@@ -82,6 +101,9 @@ class AppStateView extends StatelessWidget {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final iconColor = kind == AppStateKind.error ? cs.error : cs.onSurfaceVariant;
+    final assetPath = _stateAssets[kind]!;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final cachePx = (136 * dpr).round().clamp(136, 512);
 
     return Semantics(
       container: true,
@@ -93,7 +115,21 @@ class AppStateView extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: AppIconSize.xl, color: iconColor),
+              ExcludeFocus(
+                child: RepaintBoundary(
+                  child: SizedBox(
+                    height: 136,
+                    child: Image.asset(
+                      assetPath,
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
+                      filterQuality: FilterQuality.medium,
+                      cacheWidth: cachePx,
+                      errorBuilder: (_, _, _) => Icon(icon, size: AppIconSize.xl, color: iconColor),
+                    ),
+                  ),
+                ),
+              ),
               const SizedBox(height: AppSpacing.md),
               Text(title, textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
               const SizedBox(height: AppSpacing.xs),

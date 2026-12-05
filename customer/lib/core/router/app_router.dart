@@ -22,7 +22,9 @@ import '../../features/statements/presentation/statement_screen.dart';
 import '../../features/splash/presentation/screens/splash_screen.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
+import '../widgets/app_state_view.dart';
 import '../widgets/customer_portal_shell.dart';
+import '../widgets/primary_pill_button.dart';
 
 /// Named route paths for the Customer app.
 abstract final class AppRoutes {
@@ -111,6 +113,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     initialLocation: AppRoutes.splash,
     refreshListenable: refreshNotifier,
     redirect: (context, state) => _redirect(ref, state.matchedLocation),
+    errorBuilder: (context, state) => Scaffold(
+      body: AppStateView(
+        kind: AppStateKind.notFound,
+        title: 'Page not found',
+        message: 'We couldn’t find that page. Return home to continue.',
+        action: PrimaryPillButton(
+          label: 'Back to Home',
+          onPressed: () => context.go(AppRoutes.dashboard),
+        ),
+      ),
+    ),
     routes: [
       GoRoute(path: AppRoutes.splash, builder: (context, state) => const SplashScreen()),
       GoRoute(path: AppRoutes.login, builder: (context, state) => const LoginScreen()),

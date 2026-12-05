@@ -9,38 +9,126 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/ui/agent_ui.dart';
 import '../../domain/field_models.dart';
 import '../field_providers.dart';
+import '../widgets/loan_row_card.dart';
 
-/// The agent's active loans, overdue first.
-class LoansScreen extends ConsumerWidget {
-  const LoansScreen({super.key});
+class _SearchBox extends StatelessWidget {
+  const _SearchBox(this.onChanged);
+  final ValueChanged<String> onChanged;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final value = ref.watch(portfolioProvider);
-    return TabPage(
-      onRefresh: () async => ref.invalidate(portfolioProvider),
-      children: [
-        AsyncBody<Portfolio>(
-          value: value,
-          onRetry: () => ref.invalidate(portfolioProvider),
-          data: (p) {
-            if (p.loans.isEmpty) return const EmptyState('No loans are assigned to you yet.');
-            final loans = [...p.loans]..sort((a, b) => (b.overdue ? 1 : 0) - (a.overdue ? 1 : 0));
-            return Column(children: [
-              for (final l in loans)
-                ListRow(
-                  title: l.borrowerName.isEmpty ? l.loanId : l.borrowerName,
-                  subtitle: '${l.phoneMasked}\nDue ${formatDay(l.nextDueDate)}',
-                  trailing: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Text(formatPaise(l.outstandingPaise), style: Theme.of(context).textTheme.titleSmall),
-                    if (l.overdue) const Padding(padding: EdgeInsets.only(top: 4), child: StatusChip('Overdue', warn: true)),
-                  ]),
-                  onTap: () => context.push(AppRoutes.loan(l.loanId)),
-                ),
-            ]);
-          },
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(kPagePadding, 12, kPagePadding, 8),
+        child: TextField(
+          onChanged: onChanged,
+          decoration: const InputDecoration(hintText: 'Search name, phone or loan id', prefixIcon: Icon(Icons.search), isDense: true),
         ),
-      ],
+      );
+}
+
+/// Pull-to-refresh list of loan cards, or [empty] when there are none.
+class _LoanList extends ConsumerWidget {
+  const _LoanList(this.loans, {required this.today, required this.empty});
+  final List<PortfolioLoan> loans;
+  final String today;
+  final String empty;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => RefreshIndicator(
+        onRefresh: () async => ref.invalidate(portfolioProvider),
+        child: ListView.builder(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(kPagePadding, 8, kPagePadding, 32),
+          itemCount: loans.isEmpty ? 1 : loans.length,
+          itemBuilder: (_, i) => loans.isEmpty ? EmptyState(empty) : LoanRowCard(loan: loans[i], today: today),
+        ),
+      );
+}
+
+const _queueEmpty = {
+  DueBucket.overdue: 'No customer is behind on a payment.',
+  DueBucket.dueNow: 'Nothing falls due today.',
+  DueBucket.upcoming: 'No upcoming payments to show.',
+};
+
+/// The collection queues: overdue, due now and upcoming, each card with a Collect action.
+class CollectQueueScreen extends ConsumerStatefulWidget {
+  const CollectQueueScreen({super.key});
+
+  @override
+  ConsumerState<CollectQueueScreen> createState() => _CollectQueueScreenState();
+}
+
+class _CollectQueueScreenState extends ConsumerState<CollectQueueScreen> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final today = todayIso();
+    return AsyncBody<Portfolio>(
+      value: ref.watch(portfolioProvider),
+      onRetry: () => ref.invalidate(portfolioProvider),
+      data: (p) => DefaultTabController(
+        length: DueBucket.values.length,
+        child: Column(children: [
+          _SearchBox((v) => setState(() => _query = v)),
+          TabBar(tabs: [
+            for (final b in DueBucket.values) Tab(text: '${b.label} (${p.filter(today: today, bucket: b, query: _query).length})'),
+          ]),
+          Expanded(
+            child: TabBarView(children: [
+              for (final b in DueBucket.values)
+                _LoanList(p.filter(today: today, bucket: b, query: _query), today: today, empty: _query.isEmpty ? _queueEmpty[b]! : 'No matches.'),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Every customer assigned to the agent, searchable, filtered by how late they are.
+class CustomersScreen extends ConsumerStatefulWidget {
+  const CustomersScreen({super.key});
+
+  @override
+  ConsumerState<CustomersScreen> createState() => _CustomersScreenState();
+}
+
+class _CustomersScreenState extends ConsumerState<CustomersScreen> {
+  String _query = '';
+  DueBucket? _bucket;
+
+  @override
+  Widget build(BuildContext context) {
+    final today = todayIso();
+    return AsyncBody<Portfolio>(
+      value: ref.watch(portfolioProvider),
+      onRetry: () => ref.invalidate(portfolioProvider),
+      data: (p) => Column(children: [
+        _SearchBox((v) => setState(() => _query = v)),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: kPagePadding),
+          child: Row(children: [
+            for (final b in [null, ...DueBucket.values])
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text('${b?.label ?? 'All'} (${p.filter(today: today, bucket: b, query: _query).length})'),
+                  selected: _bucket == b,
+                  onSelected: (_) => setState(() => _bucket = b),
+                ),
+              ),
+          ]),
+        ),
+        Expanded(
+          child: _LoanList(
+            p.filter(today: today, bucket: _bucket, query: _query),
+            today: today,
+            empty: p.loans.isEmpty ? 'Customers assigned to you appear here once their loan is paid out.' : 'No customers match.',
+          ),
+        ),
+      ]),
     );
   }
 }
@@ -162,7 +250,8 @@ class HistoryScreen extends ConsumerWidget {
           onRetry: () => ref.invalidate(historyProvider(loanId)),
           data: (h) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const SectionLabel('Visits'),
-            if (h.visits.isEmpty) const EmptyState('No visits logged yet.'),
+            if (h.visits.isEmpty)
+              const EmptyState('No visits logged yet.', kind: AppStateKind.emptyDocuments, compact: true),
             for (final v in h.visits)
               Panel(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

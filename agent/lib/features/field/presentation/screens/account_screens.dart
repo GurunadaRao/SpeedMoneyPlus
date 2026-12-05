@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/format/money.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/state/app_state.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/ui/agent_ui.dart';
 import '../../../push/presentation/push_coordinator.dart';
 import '../../domain/field_models.dart';
@@ -94,40 +95,81 @@ class _HandoversScreenState extends ConsumerState<HandoversScreen> {
   }
 }
 
-/// The agent's own details, links to targets and conduct, and sign out.
+/// Who is signed in, the cash they are holding, and sign-out.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
+  Future<void> _signOut(BuildContext context, WidgetRef ref) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Sign out'),
+        content: const Text('Are you sure you want to sign out of SpeedMoney Agent?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sign out')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    // Drop the push token first: logout revokes the session the request authenticates with.
+    await ref.read(pushCoordinatorProvider).unregister();
+    await ref.read(agentAuthRepositoryProvider).signOut();
+    ref.read(appSessionProvider.notifier).signOut();
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final t = Theme.of(context).textTheme;
     final me = ref.watch(agentProfileProvider);
-    return TabPage(onRefresh: () async => ref.invalidate(agentProfileProvider), children: [
-      AsyncBody<AgentProfile>(
-        value: me,
-        onRetry: () => ref.invalidate(agentProfileProvider),
-        data: (a) => Panel(
+    final cash = ref.watch(portfolioProvider).asData?.value.cashInHandPaise;
+    return TabPage(
+      onRefresh: () async {
+        ref.invalidate(agentProfileProvider);
+        ref.invalidate(portfolioProvider);
+      },
+      children: [
+        AsyncBody<AgentProfile>(
+          value: me,
+          onRetry: () => ref.invalidate(agentProfileProvider),
+          data: (a) => Panel(
+            child: Row(children: [
+              CircleAvatar(
+                radius: 28,
+                backgroundColor: AppColors.primaryContainer,
+                child: Text(initialOf(a.name), style: t.titleLarge?.copyWith(color: AppColors.primaryDark)),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(a.name, style: t.titleLarge, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  if (a.email != null) Text(a.email!, style: t.bodyMedium?.copyWith(color: AppColors.textSecondary), maxLines: 2, overflow: TextOverflow.ellipsis),
+                  if (a.phone != null) Text(a.phone!, style: t.bodyMedium?.copyWith(color: AppColors.textSecondary)),
+                  const SizedBox(height: 6),
+                  const StatusChip('Field agent'),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+        Panel(
+          onTap: () => context.go(AppRoutes.collections),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(a.name, style: Theme.of(context).textTheme.titleLarge, maxLines: 2, overflow: TextOverflow.ellipsis),
-            if (a.email != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(a.email!, maxLines: 2, overflow: TextOverflow.ellipsis)),
-            if (a.phone != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(a.phone!)),
+            Text('Cash in hand', style: t.labelLarge?.copyWith(color: AppColors.textMuted)),
+            Text(cash == null ? '…' : formatPaise(cash), style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            Text('Hand cash to the office', style: t.bodySmall?.copyWith(color: AppColors.primary)),
           ]),
         ),
-      ),
-      ListRow(leading: Icons.flag_outlined, title: 'Targets & performance', onTap: () => context.push(AppRoutes.performance)),
-      ListRow(leading: Icons.event_note_outlined, title: 'Follow-ups', onTap: () => context.push(AppRoutes.followUps)),
-      ListRow(leading: Icons.rule_folder_outlined, title: 'Field conduct guidelines', onTap: () => context.push(AppRoutes.conduct)),
-      const SizedBox(height: 4),
-      OutlinedButton.icon(
-        icon: const Icon(Icons.logout),
-        label: const Text('Sign out'),
-        onPressed: () async {
-          // Drop the push token first: logout revokes the session the request authenticates with.
-          await ref.read(pushCoordinatorProvider).unregister();
-          await ref.read(agentAuthRepositoryProvider).signOut();
-          ref.read(appSessionProvider.notifier).signOut();
-        },
-      ),
-    ]);
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.logout),
+          label: const Text('Sign out'),
+          style: OutlinedButton.styleFrom(foregroundColor: AppColors.error),
+          onPressed: () => _signOut(context, ref),
+        ),
+      ],
+    );
   }
 }
 
@@ -152,8 +194,7 @@ class PerformanceScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(performanceProvider);
-    return ScreenPage(
-      title: 'Targets & performance',
+    return TabPage(
       onRefresh: () async => ref.invalidate(performanceProvider),
       children: [
         AsyncBody<Performance>(
@@ -179,58 +220,6 @@ class PerformanceScreen extends ConsumerWidget {
               ]),
             ),
           ]),
-        ),
-      ],
-    );
-  }
-}
-
-const conductPoints = [
-  'Visit customers only between 8 am and 7 pm unless they ask otherwise.',
-  'Identify yourself and SpeedMoney at the start of every visit.',
-  'Never threaten, shout at or shame a customer, or contact their employer or neighbours about the debt.',
-  'Never collect cash without giving the receipt shown in this app.',
-  'Hand all cash to the office promptly and record the handover here.',
-  'Keep customer phone numbers and details private. Use them only for this loan.',
-];
-
-/// The conduct guidelines, and the agent's acknowledgement of the current version.
-class ConductScreen extends ConsumerStatefulWidget {
-  const ConductScreen({super.key});
-
-  @override
-  ConsumerState<ConductScreen> createState() => _ConductScreenState();
-}
-
-class _ConductScreenState extends ConsumerState<ConductScreen> {
-  bool _busy = false;
-
-  Future<void> _ack(String version) async {
-    setState(() => _busy = true);
-    try {
-      await ref.read(performanceRepositoryProvider).acknowledgeConduct(version);
-      ref.invalidate(conductProvider);
-      if (mounted) showMessage(context, 'Thank you. Your acknowledgement is recorded.');
-    } catch (e) {
-      if (mounted) showMessage(context, errorText(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final value = ref.watch(conductProvider);
-    return ScreenPage(
-      title: 'Field conduct',
-      children: [
-        Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final p in conductPoints) Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text('• $p', style: Theme.of(context).textTheme.bodyLarge))])),
-        AsyncBody<Conduct>(
-          value: value,
-          onRetry: () => ref.invalidate(conductProvider),
-          data: (c) => c.acknowledged
-              ? Panel(child: Text('You accepted version ${c.version}${c.ackedAt == null ? '' : ' on ${formatDay(c.ackedAt)}'}.'))
-              : FilledButton(onPressed: _busy ? null : () => _ack(c.version), child: _busy ? const ButtonSpinner() : const Text('I have read and accept')),
         ),
       ],
     );

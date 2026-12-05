@@ -158,7 +158,9 @@ class _CollectScreenState extends ConsumerState<CollectScreen> {
         AsyncBody<AgentLoan>(
           value: loan,
           onRetry: () => ref.invalidate(loanProvider(widget.loanId)),
-          data: (_) => target == null ? const EmptyState('Nothing is left to collect on this loan.') : _form(context, target),
+          data: (_) => target == null
+              ? const EmptyState('Nothing is left to collect on this loan.', kind: AppStateKind.confirmed)
+              : _form(context, target),
         ),
       ],
     );
@@ -272,7 +274,7 @@ class _Receipt extends StatelessWidget {
         Panel(
           child: Column(children: [
             if (c.cashPaise > 0) InfoRow('Cash received', formatPaise(c.cashPaise)),
-            if (c.receiptNo != null) InfoRow('Receipt', c.receiptNo!),
+            if (c.receiptNo != null) InfoRow('EMI invoice', c.receiptNo!),
             if (c.onlinePaise > 0) InfoRow('Online', '${formatPaise(c.onlinePaise)} · ${c.awaitingOnline ? 'Waiting' : 'Paid'}'),
             InfoRow('Still owed', formatPaise(c.outstandingPaise), emphasize: true),
           ]),

@@ -11,6 +11,7 @@ const { loadFields, compose } = require('./compose');
 const { sha256, sign } = require('./signing');
 const { getDocStore } = require('./store');
 const { getRenderer } = require('./renderer');
+const { fileName } = require('./document.service');
 
 const LEASE_MS = 2 * 60e3;
 const col = () => db().collection('documents');
@@ -31,7 +32,8 @@ async function renderOne(ref, d) {
   const { html, headerHtml, footerHtml, contentHash } = await compose(d, printed);
   const pdf = await getRenderer().renderPdf({ html, headerHtml, footerHtml });
   const hash = sha256(pdf);
-  const { storageId } = await getDocStore().put(`${d.loanId}/${d.docId}.pdf`, pdf);
+  // <loanId>/<id>_<type>_<docId>.pdf: the readable name, plus the document id so a re-issued certificate never collides.
+  const { storageId } = await getDocStore().put(`${d.loanId}/${fileName(d).replace(/\.pdf$/, '')}_${d.docId}.pdf`, pdf);
   const signature = sign({ ...d, contentHash, sha256: hash });
   const now = new Date();
   await db().runTransaction(async (tx) => {

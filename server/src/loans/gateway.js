@@ -3,6 +3,7 @@
 //   createQr({ qrId, amountPaise, closeBy })    → { id, imageUrl }     a single-use UPI QR for one exact amount (agents)
 //   parseWebhook(rawBody, signature)            → event object         verifies the HMAC over the RAW body, then parses
 //   checkoutSignatureValid(orderId, paymentId, signature) → bool       the signature checkout hands the app
+//   closeQr(qrId)                               stops a QR taking payments (cancel); a payment already made still arrives
 //   refund(paymentId, amountPaise) → { id }     sends money back to the customer
 //   fetchPayment(id) → payment | null;  fetchOrderPayments(orderId) / fetchQrPayments(qrId) → [payment]
 // The server always decides the amount; the gateway only ever charges what the server created.
@@ -30,9 +31,13 @@ class BaseGateway {
 
 // Keeps "gateway-side" payments in memory; tests (and local dev) play the customer with capture().
 class FakeGateway extends BaseGateway {
-  constructor(cfg = {}) { super({ ...cfg, keySecret: cfg.keySecret || 'fake-key-secret' }); this.payments = new Map(); }
+  constructor(cfg = {}) { super({ ...cfg, keySecret: cfg.keySecret || 'fake-key-secret' }); this.payments = new Map(); this.closedQrs = new Set(); }
   async createOrder({ orderId }) { return { id: `order_fake_${orderId.slice(4)}` }; }
-  async createQr({ qrId }) { return { id: `qr_fake_${qrId.slice(4)}`, imageUrl: `https://fake.gateway/qr/${qrId}.png` }; }
+  async createQr({ qrId }) {
+    if (this.qrUnavailable) throw new AppError(502, 'PAYMENT_PROVIDER_ERROR'); // tests: an account without the QR feature
+    return { id: `qr_fake_${qrId.slice(4)}`, imageUrl: `https://fake.gateway/qr/${qrId}.png` };
+  }
+  async closeQr(qrId) { this.closedQrs.add(qrId); }
   capture({ orderId = null, qrId = null, amount, status = 'captured' }) {
     const p = { id: `pay_fake_${crypto.randomBytes(7).toString('hex')}`, order_id: orderId, qr_code_id: qrId, amount, status, created_at: Math.floor(Date.now() / 1000) };
     this.payments.set(p.id, p);
@@ -82,6 +87,7 @@ class RazorpayGateway extends BaseGateway {
     return { id: json.id, imageUrl: json.image_url };
   }
 
+  async closeQr(qrId) { await this.call('POST', `/payments/qr_codes/${encodeURIComponent(qrId)}/close`); }
   fetchPayment(id) { return this.call('GET', `/payments/${encodeURIComponent(id)}`); }
   async refund(paymentId, amountPaise) {
     const json = await this.call('POST', `/payments/${encodeURIComponent(paymentId)}/refund`, { amount: amountPaise });

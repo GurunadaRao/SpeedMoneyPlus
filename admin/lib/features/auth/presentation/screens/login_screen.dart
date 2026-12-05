@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_text_theme.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/ui/app_alert.dart';
 import '../../../../core/ui/app_button.dart';
@@ -126,7 +125,7 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                       Center(
                         child: Text(
                           secondStep ? 'Two-step Verification' : 'Admin Sign In',
-                          style: AppFont.style(fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -0.5, color: AppColors.primary),
+                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.primary),
                         ),
                       ),
                       if (secondStep) ...[
@@ -136,7 +135,7 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                               ? 'Enter one of your one-time recovery codes.'
                               : 'Enter the 6-digit code from your authenticator app.',
                           textAlign: TextAlign.center,
-                          style: AppFont.style(fontSize: 13.5, color: AppColors.textSecondary),
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                         ),
                       ],
                       const SizedBox(height: 28),
@@ -194,7 +193,7 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
           child: TextButton(
             onPressed: busy ? null : _forgotPassword,
 
-            child: Text('Forgot Password?', style: AppFont.style(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.primary)),
+            child: Text('Forgot Password?', style: Theme.of(context).textTheme.labelMedium?.copyWith(color: Theme.of(context).colorScheme.primary)),
           ),
         ),
         const SizedBox(height: 18),
@@ -227,7 +226,7 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                       _codeError = null;
                     }),
             child: Text(_useRecovery ? 'Use authenticator code' : 'Use a recovery code',
-                style: AppFont.style(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.primary)),
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(color: Theme.of(context).colorScheme.primary)),
           ),
         ),
         const SizedBox(height: 18),
@@ -241,7 +240,7 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                   setState(() => _useRecovery = false);
                   ref.read(adminLoginControllerProvider.notifier).cancelTwoFactor();
                 },
-          child: Text('Back to sign in', style: AppFont.style(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
+          child: Text('Back to sign in', style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
         ),
       ];
 }
@@ -327,7 +326,7 @@ class _PillField extends StatelessWidget {
                 textInputAction: textInputAction,
                 onFieldSubmitted: onSubmitted,
                 inputFormatters: inputFormatters,
-                style: AppFont.style(fontSize: 15, color: AppColors.textPrimary),
+                style: Theme.of(context).textTheme.bodyLarge,
                 decoration: InputDecoration(
                   isDense: true,
                   border: InputBorder.none,
@@ -338,7 +337,7 @@ class _PillField extends StatelessWidget {
                   filled: false,
                   contentPadding: const EdgeInsets.symmetric(vertical: 16),
                   hintText: hint,
-                  hintStyle: AppFont.style(fontSize: 15, color: AppColors.textMuted),
+                  hintStyle: Theme.of(context).textTheme.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ),
             ),
@@ -349,7 +348,7 @@ class _PillField extends StatelessWidget {
       if (hasError)
         Padding(
           padding: const EdgeInsets.only(left: 20, top: 6),
-          child: Text(error!, style: AppFont.style(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.danger)),
+          child: Text(error!, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w500, color: Theme.of(context).colorScheme.error)),
         ),
     ]);
   }

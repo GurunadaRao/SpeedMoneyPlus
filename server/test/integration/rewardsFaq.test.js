@@ -30,7 +30,7 @@ test('rewards and FAQ', { skip: !EMU && 'run via npm run test:emu' }, async (t) 
   };
   async function referredLoan(digits) {
     const c = await customer(uniq('rd'));
-    const { referralId } = expect(await api('POST', '/api/referrals/start', { token: c.token, body: { phone: digits } }), 201);
+    const { referralId } = expect(await api('POST', '/api/referrals/start', { token: c.token, body: { name: 'Ravi Kumar', phone: digits } }), 201);
     expect(await api('POST', '/api/referrals/verify', { token: c.token, body: { referralId, otp: '123456' } }), 200);
     const loanId = await L.activeLoan(h, { starter: A, confirmer: B, verifier: A }, c, product.productId, { referralId });
     return { c, loanId, referralId };

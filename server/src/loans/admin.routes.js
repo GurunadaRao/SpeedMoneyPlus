@@ -44,6 +44,9 @@ router.post('/loans/:id/reject', need('loans.decide'), async (req, res) => res.j
 router.post('/loans/:id/verify-bank', need('bank.verify'), async (req, res) => res.json(await bank.verifyBank(req.user.uid, param(req, 'id', 'ln'))));
 router.post('/loans/:id/disbursement/start', need('loans.disburse'), async (req, res) => res.json(await disbursement.start(req.user.uid, param(req, 'id', 'ln'))));
 router.post('/loans/:id/disbursement/confirm', need('loans.disburse'), async (req, res) => res.json(await disbursement.confirm(req.user.uid, param(req, 'id', 'ln'), req.body, parseKey(req))));
+router.post('/loans/:id/disbursement/proof/sign', need('loans.disburse'), async (req, res) => res.status(201).json(await disbursement.signProof(req.user.uid, param(req, 'id', 'ln'), req.body)));
+router.post('/loans/:id/disbursement/proof', need('loans.disburse'), async (req, res) => res.json(await disbursement.attachProof(req.user.uid, param(req, 'id', 'ln'), req.body)));
+router.get('/loans/:id/disbursement/proof', need('loans.read'), async (req, res) => res.json(await disbursement.proofLink(param(req, 'id', 'ln'), { adminId: req.user.uid })));
 router.get('/loans/:id/payments', need('loans.read'), async (req, res) => res.json(await payments.paymentsAdmin(param(req, 'id', 'ln'))));
 router.post('/loans/:id/payments', need('payments.record'), async (req, res) => res.status(201).json(await payments.recordManual(req.user.uid, param(req, 'id', 'ln'), req.body)));
 router.post('/payments/:paymentId/reverse', need('payments.reverse'), async (req, res) => res.json(await payments.reverse(req.user.uid, param(req, 'paymentId', 'pay'), req.body)));
@@ -56,7 +59,7 @@ router.post('/customers/:uid/lending-reset', need('lending.reset'), async (req, 
 });
 // Account and record control (Phase 3 M1): reason + confirmation required, audited.
 router.post('/users/:uid/access', need('users.manage'), async (req, res) => res.json(await adminUsers.setAccess(req.user.uid, req.params.uid, req.body)));
-router.post('/users/:uid/erase', need('users.manage'), async (req, res) => res.json(await adminUsers.erase(req.user.uid, req.params.uid, req.body)));
+router.post('/users/:uid/archive', need('users.manage'), async (req, res) => res.json(await adminUsers.archive(req.user.uid, req.params.uid, req.body)));
 router.delete('/loans/:id', need('loans.delete'), async (req, res) => res.json(await adminLoans.remove(req.user.uid, param(req, 'id', 'ln'), req.body)));
 // Generated documents (PDFs): list, signed download (audited), retry a failed render.
 router.get('/loans/:id/generated-documents', need('loans.read'), async (req, res) => res.json(await documents.listForLoan(param(req, 'id', 'ln'))));

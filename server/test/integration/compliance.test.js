@@ -129,7 +129,7 @@ test('compliance: grievances, consent, data requests, preferences', { skip: !EMU
     expect(await adm(`/data-requests/${r.dsrId}/decide`, A, 'POST', { approve: true, note: 'Corrected through the profile edit flow.' }), 200);
     expect(await adm(`/data-requests/${r.dsrId}/decide`, A, 'POST', { approve: true, note: 'again please' }), 409, 'ALREADY_DECIDED');
 
-    // erasure with an open loan is refused by the real erasure rules and the request stays pending
+    // erasure with an open loan is refused by the archive rules and the request stays pending
     const borrower = await customer(uniq('dr'));
     await L.applied(h, borrower, product.productId);
     const e1 = expect(await me('/data-requests', borrower, 'POST', { type: 'erasure', details: 'Please delete everything about me.' }), 201);
@@ -137,10 +137,11 @@ test('compliance: grievances, consent, data requests, preferences', { skip: !EMU
     assert.ok(blocked.status >= 400, blocked.text);
     assert.equal((await db().doc(`data_requests/${e1.dsrId}`).get()).data().status, 'pending');
     expect(await adm(`/data-requests/${e1.dsrId}/decide`, A, 'POST', { approve: false, note: 'Open loan, cannot erase yet.' }), 200);
-    // a customer with nothing open is erased on approval
+    // a customer with nothing open is archived on approval: sign-in removed, the record kept
     const e2 = expect(await me('/data-requests', c, 'POST', { type: 'erasure', details: 'Please delete everything about me.' }), 201);
     expect(await adm(`/data-requests/${e2.dsrId}/decide`, A, 'POST', { approve: true, note: 'Approved after review.' }), 200);
-    assert.equal((await db().doc(`users/${c.uid}`).get()).data().accountStatus, 'erased');
+    const archived = (await db().doc(`users/${c.uid}`).get()).data();
+    assert.deepEqual([archived.accountStatus, archived.firstName], ['archived', 'Priya']);
   });
 
   await t.test('grievance officer: published to the apps, super admin only', async () => {

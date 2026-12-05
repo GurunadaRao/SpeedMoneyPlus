@@ -79,7 +79,7 @@ test('loan application', { skip: !EMU && 'run via npm run test:emu' }, async (t)
     cust = await customer(uniq('cl'));
     const H = idem();
     loan = expect(await apply(cust, applyBody(product.productId), H), 201);
-    assert.match(loan.loanId, /^ln_[a-f0-9]{24}$/);
+    assert.match(loan.loanId, /^SML[0-9A-HJKMNP-TV-Z]{9}$/, 'loan number: 12 characters');
     assert.equal(loan.status, 'UNDER_REVIEW');
     assert.equal(loan.version, 1);
     assert.equal(loan.quote.netDisbursalPaise, 945_000);
@@ -179,13 +179,16 @@ test('loan application', { skip: !EMU && 'run via npm run test:emu' }, async (t)
   await t.test('referral: OTP-verified before submit, single use, bound to its owner and to distinct phones', async () => {
     const c = await customer(uniq('cf'), { phone: '+919822222222' });
     const R = (path, body, who = c) => api('POST', `/api/referrals/${path}`, { token: who.token, body });
-    expect(await R('start', { phone: '9822222222' }), 422, 'INVALID_REFERRAL_PHONE'); // own number
-    expect(await R('start', { phone: '12345' }), 400, 'VALIDATION_ERROR');
-    expect(await R('start', { phone: '9833333333', extra: 1 }), 400, 'VALIDATION_ERROR');
-    const { referralId } = expect(await R('start', { phone: '9833333333' }), 201);
+    expect(await R('start', { name: 'Ravi Kumar', phone: '9822222222' }), 422, 'INVALID_REFERRAL_PHONE'); // own number
+    expect(await R('start', { name: 'Ravi Kumar', phone: '12345' }), 400, 'VALIDATION_ERROR');
+    expect(await R('start', { phone: '9833333333' }), 400, 'VALIDATION_ERROR'); // the referrer's name is required
+    expect(await R('start', { name: '<b>x</b>', phone: '9833333333' }), 400, 'VALIDATION_ERROR');
+    expect(await R('start', { name: 'Ravi Kumar', phone: '9833333333', extra: 1 }), 400, 'VALIDATION_ERROR');
+    const { referralId } = expect(await R('start', { name: 'Ravi Kumar', phone: '9833333333' }), 201);
     assert.match(referralId, /^ref_[a-f0-9]{24}$/);
     const doc = (await db().doc(`referrals/${referralId}`).get()).data();
     assert.equal(doc.status, 'pending');
+    assert.equal(doc.name, 'Ravi Kumar', 'referrer name stored');
     assert.ok(doc.expireAt, 'unattached referrals expire');
 
     expect(await apply(c, applyBody(product.productId, { referralId })), 422, 'REFERRAL_NOT_VERIFIED'); // not verified yet
@@ -202,6 +205,7 @@ test('loan application', { skip: !EMU && 'run via npm run test:emu' }, async (t)
     expect(await apply(c, applyBody(product.productId, { referralId, nominee: { name: 'Rahul Sharma', phone: '9833333333', relationship: 'friend' } })), 422, 'INVALID_REFERRAL_PHONE');
     const okLoan = expect(await apply(c, applyBody(product.productId, { referralId })), 201);
     assert.equal(okLoan.referral.phoneMasked, 'XXXXXX3333');
+    assert.equal(okLoan.referral.name, 'Ravi Kumar', 'referrer name on the loan');
     assert.ok(!('phone' in okLoan.referral) && !('phoneToken' in okLoan.nominee));
     for (const path of [`loans/${okLoan.loanId}`, `referrals/${referralId}`]) {
       assert.ok(!JSON.stringify((await db().doc(path).get()).data()).includes('9833333333'), `${path}: referrer phone stored only encrypted`);
@@ -214,20 +218,30 @@ test('loan application', { skip: !EMU && 'run via npm run test:emu' }, async (t)
     expect(await apply(c, applyBody(product.productId, { referralId })), 422, 'REFERRAL_NOT_VERIFIED');
   });
 
+  await t.test('referral is mandatory when the policy is on (the default outside tests)', async () => {
+    const c = await customer(uniq('cr'));
+    config.policy.referralRequired = true;
+    try {
+      expect(await apply(c, applyBody(product.productId)), 422, 'REFERRAL_REQUIRED');
+    } finally {
+      config.policy.referralRequired = false;
+    }
+  });
+
   await t.test('referral: a stale verification expires, resend and daily caps hold', async () => {
     const c = await customer(uniq('cg'), { phone: '+919844444444' });
     const R = (path, body) => api('POST', `/api/referrals/${path}`, { token: c.token, body });
-    const { referralId } = expect(await R('start', { phone: '9855555555' }), 201);
+    const { referralId } = expect(await R('start', { name: 'Ravi Kumar', phone: '9855555555' }), 201);
     expect(await R('verify', { referralId, otp: '123456' }), 200);
     await db().doc(`referrals/${referralId}`).update({ verifiedAt: new Date(Date.now() - 2 * 3600e3) });
     expect(await apply(c, applyBody(product.productId, { referralId })), 422, 'REFERRAL_NOT_VERIFIED');
     expect(await R('resend', { referralId }), 409, 'REFERRAL_NOT_PENDING');
 
-    const second = expect(await R('start', { phone: '9866666666' }), 201).referralId;
+    const second = expect(await R('start', { name: 'Ravi Kumar', phone: '9866666666' }), 201).referralId;
     for (let i = 0; i < config.policy.referralMaxResends; i++) expect(await R('resend', { referralId: second }), 200);
     expect(await R('resend', { referralId: second }), 429, 'REFERRAL_RESEND_LIMIT');
     // 2 started so far; the per-customer daily cap is 5
-    for (let i = 0; i < config.policy.referralStartsPerDay - 2; i++) expect(await R('start', { phone: `98777777${String(10 + i)}` }), 201);
-    expect(await R('start', { phone: '9888888888' }), 429, 'REFERRAL_LIMIT');
+    for (let i = 0; i < config.policy.referralStartsPerDay - 2; i++) expect(await R('start', { name: 'Ravi Kumar', phone: `98777777${String(10 + i)}` }), 201);
+    expect(await R('start', { name: 'Ravi Kumar', phone: '9888888888' }), 429, 'REFERRAL_LIMIT');
   });
 });

@@ -3,13 +3,14 @@
 //   portfolio      their loans (masked phones)
 //   loan detail    borrower name, phone and address, nominee and referrer phones (decrypted, audited as agent_contacts_viewed), the
 //                  loan terms, schedule and payments. Never documents, KYC numbers or bank details.
-//   collections    cash, online (Razorpay order opened on the agent's phone), or both at once; a partial amount may carry
-//                  the unpaid rest of the instalment forward to the next one.
+//   collections    cash, online (a single-use UPI QR on the agent's phone that the customer scans), or both at once; a
+//                  partial amount may carry the unpaid rest of the instalment forward to the next one. An open QR can be
+//                  cancelled, and loan detail returns it again (openCollection) after the app restarts.
 //   handovers      cash collected → office (admin confirms receipt).
 //   agents/{id}.cashInHandPaise  cash collected and not yet handed over (increment on collection, decrement on handover)
 //   cash_handovers/{hov_…} = { handoverId, agentId, amountPaise, note, status: submitted|received, createdAt, receivedBy, receivedAt }
 //   agent_collections/{col_…} = { collectionId, agentId, loanId, cashPaise, onlinePaise, cashPaymentId, receiptNo, orderId,
-//                                 carriedForward, status: completed|awaiting_online, requestHash, createdAt }
+//                                 closesAt, carriedForward, status: completed|awaiting_online|cancelled, requestHash, createdAt }
 //     The id is derived from (agent, Idempotency-Key): a retry finds the same collection and never records cash twice.
 const { z } = require('zod');
 const { db, FieldValue } = require('../config/firebase');
@@ -28,7 +29,7 @@ const { applyInTx, carryOnlyInTx, openOrder, amountSchema, RETRIES, summaryView,
 const loanId = z.string().regex(ID('ln'));
 const cashSchema = z.object({ loanId, amountPaise: amountSchema }).strict();
 const paise = z.number().int().min(0);
-// onlineMode: 'checkout' = Razorpay checkout on the agent's phone; 'upi_qr' = a single-use QR for the exact amount the customer scans.
+// onlineMode: 'upi_qr' = a single-use QR for the exact amount the customer scans (the app); 'checkout' = Razorpay checkout (older builds).
 const collectSchema = z.object({
   loanId, cashPaise: paise.default(0), onlinePaise: paise.default(0), carryForward: z.boolean().default(false),
   onlineMode: z.enum(['checkout', 'upi_qr']).default('checkout'),
@@ -70,11 +71,12 @@ async function loanDetail(agentUid, id) {
   const loan = snap.data();
   ownLoanGuard(agentUid)(loan);
   if (loan.status !== 'ACTIVE') throw new AppError(404, 'NOT_FOUND');
-  const [user, referral, insts, pays] = await Promise.all([
+  const [user, referral, insts, pays, open] = await Promise.all([
     db().doc(`users/${loan.uid}`).get(),
     loan.referral?.referralId ? referrals.col().doc(loan.referral.referralId).get() : null,
     installmentsOf(id).orderBy('n', 'asc').get(),
     db().collection('loan_payments').where('loanId', '==', id).orderBy('createdAt', 'desc').limit(100).get(),
+    db().collection('agent_collections').where('loanId', '==', id).where('agentId', '==', agentUid).where('status', '==', 'awaiting_online').limit(1).get(),
   ]);
   const u = user.data() || {};
   const r = referral?.data() ?? null;
@@ -94,6 +96,7 @@ async function loanDetail(agentUid, id) {
     referral: r ? { phone: referrals.referralPhone(r) } : null,
     installments: insts.docs.map((d) => installmentView(d.data())),
     payments: pays.docs.map((d) => paymentView(d.data())),
+    openCollection: open.empty ? null : collectionView(open.docs[0].data()), // a QR still waiting to be paid, shown again
   };
 }
 
@@ -118,7 +121,7 @@ const collectionView = (c) => ({
   collectionId: c.collectionId, loanId: c.loanId, status: c.status, cashPaise: c.cashPaise, onlinePaise: c.onlinePaise,
   cash: c.cashPaymentId ? { paymentId: c.cashPaymentId, receiptNo: c.receiptNo } : null,
   online: !c.orderId ? null : c.onlineMode === 'upi_qr'
-    ? { mode: 'upi_qr', orderId: c.orderId, gatewayQrId: c.gatewayQrId, qrImageUrl: c.qrImageUrl, amountPaise: c.onlinePaise, currency: 'INR' }
+    ? { mode: 'upi_qr', orderId: c.orderId, gatewayQrId: c.gatewayQrId, qrImageUrl: c.qrImageUrl, amountPaise: c.onlinePaise, currency: 'INR', closesAt: c.closesAt ?? null }
     : { mode: 'checkout', orderId: c.orderId, gatewayOrderId: c.gatewayOrderId, amountPaise: c.onlinePaise, currency: 'INR', keyId: getGateway().publicKey },
   carriedForward: c.carriedForward ?? null, outstandingPaise: c.outstandingPaise,
 });
@@ -174,7 +177,7 @@ async function collect(agentUid, raw, idemKey) {
     // ponytail: two simultaneous retries can each open an order; the spare one is never paid and expires (payment_orders TTL).
     const loan = (await loanRef(col.loanId).get()).data();
     const order = await openOrder(loan, col.onlinePaise, { agentId: agentUid, collectionId: col.collectionId, qr: col.onlineMode === 'upi_qr' });
-    const link = { orderId: order.orderId, gatewayOrderId: order.gatewayOrderId ?? null, gatewayQrId: order.gatewayQrId ?? null, qrImageUrl: order.qrImageUrl ?? null };
+    const link = { orderId: order.orderId, gatewayOrderId: order.gatewayOrderId ?? null, gatewayQrId: order.gatewayQrId ?? null, qrImageUrl: order.qrImageUrl ?? null, closesAt: order.closesAt ?? null };
     await ref.update(link);
     return collectionView({ ...col, ...link });
   }
@@ -192,6 +195,28 @@ async function getCollection(agentUid, collectionId) {
   }
   return collectionView(c);
 }
+// The customer will not pay the online part: close its QR. Refused once paid (the customer may have paid a moment ago:
+// cancelOrder asks the gateway first). Cash already recorded stays recorded; the online amount simply stays owed, and a
+// carry-forward that counted on it is put back (the instalment returns to its full amount).
+async function cancelCollection(agentUid, collectionId) {
+  const ref = db().doc(`agent_collections/${collectionId}`);
+  const c = (await ref.get()).data();
+  if (!c || c.agentId !== agentUid) throw new AppError(404, 'NOT_FOUND');
+  if (c.status === 'completed') throw new AppError(409, 'ALREADY_PAID');
+  if (c.status !== 'awaiting_online') return collectionView(c);
+  if (c.orderId) await payments.cancelOrder(c.orderId);
+  await db().runTransaction(async (tx) => {
+    const cur = (await tx.get(ref)).data();
+    if (cur.status !== 'awaiting_online') return;
+    const carryReversed = cur.carriedForward
+      ? await payments.undoCarryInTx(tx, { loanId: c.loanId, plan: cur.carriedForward, by: { role: 'agent', uid: agentUid } })
+      : false;
+    tx.update(ref, { status: 'cancelled', cancelledAt: new Date(), carryReversed });
+    audit(tx, { type: 'agent_collection_cancelled', uid: agentUid, meta: { loanId: c.loanId, collectionId, onlinePaise: c.onlinePaise, carryReversed } });
+  });
+  return collectionView((await ref.get()).data());
+}
+
 const collectionIdParam = (v) => {
   if (typeof v !== 'string' || !/^col_[a-f0-9]{24}$/.test(v)) throw new AppError(404, 'NOT_FOUND');
   return v;
@@ -239,4 +264,4 @@ async function listHandovers(query) {
   return { handovers: snap.docs.map((d) => handoverView(d.data())) };
 }
 
-module.exports = { portfolio, loanDetail, recordCash, collect, getCollection, collectionIdParam, submitHandover, confirmHandover, listHandovers };
+module.exports = { portfolio, loanDetail, recordCash, collect, getCollection, cancelCollection, collectionIdParam, submitHandover, confirmHandover, listHandovers };

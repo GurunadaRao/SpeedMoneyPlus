@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../features/home/presentation/providers/home_state.dart';
 import '../../features/profile/data/profile_repository.dart';
-import '../../features/security/presentation/biometric_provider.dart';
 import '../router/app_router.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
@@ -123,7 +122,6 @@ class _CustomerPortalShellState extends ConsumerState<CustomerPortalShell> {
   Widget build(BuildContext context) {
     final profile = ref.watch(profileProvider).asData?.value;
     final homeState = ref.watch(homeDashboardProvider);
-    final lockEnabled = ref.watch(biometricProvider.select((b) => b.enabled));
 
     final rawName = profile?.displayName.trim() ?? homeState.displayName.trim();
     final fullName = (rawName.isNotEmpty && rawName != 'Applicant')
@@ -148,7 +146,6 @@ class _CustomerPortalShellState extends ConsumerState<CustomerPortalShell> {
               photoUrl: photoUrl,
               activeLoan: activeLoan,
               activeCount: activeCount,
-              lockEnabled: lockEnabled,
               isLoansMenuOpen: _isLoansMenuOpen,
               isAboutMenuOpen: _isAboutMenuOpen,
               isSelected: _isSelected,
@@ -157,10 +154,6 @@ class _CustomerPortalShellState extends ConsumerState<CustomerPortalShell> {
               onToggleLoans: () => setState(() => _isLoansMenuOpen = !_isLoansMenuOpen),
               onToggleAbout: () => setState(() => _isAboutMenuOpen = !_isAboutMenuOpen),
               onNavigate: _navigate,
-              onLockApp: () {
-                _scaffoldKey.currentState?.closeEndDrawer();
-                ref.read(appSessionProvider.notifier).lockSession();
-              },
               onSignOut: _handleSignOut,
             ),
       body: SafeArea(
@@ -191,8 +184,6 @@ class _CustomerPortalShellState extends ConsumerState<CustomerPortalShell> {
                       children: [
                         if (!_hidesHeader)
                           _TopHeaderBar(
-                            lockEnabled: lockEnabled,
-                            onLockApp: () => ref.read(appSessionProvider.notifier).lockSession(),
                             onProfileTap: () => _navigate(AppRoutes.profile),
                           ),
                         Expanded(child: widget.child),
@@ -206,9 +197,7 @@ class _CustomerPortalShellState extends ConsumerState<CustomerPortalShell> {
                   if (!_hidesHeader)
                     _TopHeaderBar(
                       showMenuButton: true,
-                      lockEnabled: lockEnabled,
                       onMenuTap: () => _scaffoldKey.currentState?.openEndDrawer(),
-                      onLockApp: () => ref.read(appSessionProvider.notifier).lockSession(),
                       onProfileTap: () => _navigate(AppRoutes.profile),
                     ),
                   Expanded(child: widget.child),
@@ -222,16 +211,12 @@ class _CustomerPortalShellState extends ConsumerState<CustomerPortalShell> {
 class _TopHeaderBar extends StatelessWidget {
   const _TopHeaderBar({
     this.showMenuButton = false,
-    required this.lockEnabled,
     this.onMenuTap,
-    required this.onLockApp,
     required this.onProfileTap,
   });
 
   final bool showMenuButton;
-  final bool lockEnabled;
   final VoidCallback? onMenuTap;
-  final VoidCallback onLockApp;
   final VoidCallback onProfileTap;
 
   @override
@@ -247,12 +232,6 @@ class _TopHeaderBar extends StatelessWidget {
         children: [
           if (showMenuButton) const BrandLogo(size: 28),
           const Spacer(),
-          if (lockEnabled)
-            IconButton(
-              tooltip: 'Lock App',
-              icon: const Icon(LucideIcons.lock, size: 20, color: AppColors.textSecondary),
-              onPressed: onLockApp,
-            ),
           IconButton(
             tooltip: 'My Profile',
             icon: const Icon(LucideIcons.user, size: 20, color: AppColors.textSecondary),
@@ -277,7 +256,6 @@ class _PortalDrawer extends StatelessWidget {
     required this.photoUrl,
     required this.activeLoan,
     required this.activeCount,
-    required this.lockEnabled,
     required this.isLoansMenuOpen,
     required this.isAboutMenuOpen,
     required this.isSelected,
@@ -286,7 +264,6 @@ class _PortalDrawer extends StatelessWidget {
     required this.onToggleLoans,
     required this.onToggleAbout,
     required this.onNavigate,
-    required this.onLockApp,
     required this.onSignOut,
   });
 
@@ -295,7 +272,6 @@ class _PortalDrawer extends StatelessWidget {
   final String? photoUrl;
   final ActiveLoanSummary? activeLoan;
   final int activeCount;
-  final bool lockEnabled;
   final bool isLoansMenuOpen;
   final bool isAboutMenuOpen;
   final bool Function(String route) isSelected;
@@ -304,7 +280,6 @@ class _PortalDrawer extends StatelessWidget {
   final VoidCallback onToggleLoans;
   final VoidCallback onToggleAbout;
   final void Function(String route, {bool push}) onNavigate;
-  final VoidCallback onLockApp;
   final VoidCallback onSignOut;
 
   @override
@@ -404,16 +379,6 @@ class _PortalDrawer extends StatelessWidget {
                 onToggleLoans: onToggleLoans,
                 onToggleAbout: onToggleAbout,
                 onNavigate: onNavigate,
-                extraBottomItems: [
-                  if (lockEnabled)
-                    _SidebarItem(
-                      icon: LucideIcons.lock,
-                      label: 'Lock App',
-                      isSelected: false,
-                      isCollapsed: false,
-                      onTap: onLockApp,
-                    ),
-                ],
               ),
             ),
             const Divider(height: 1),
@@ -567,7 +532,6 @@ class _NavList extends StatelessWidget {
     required this.onToggleLoans,
     required this.onToggleAbout,
     required this.onNavigate,
-    this.extraBottomItems = const [],
   });
 
   final bool isCollapsed;
@@ -581,7 +545,6 @@ class _NavList extends StatelessWidget {
   final VoidCallback onToggleLoans;
   final VoidCallback onToggleAbout;
   final void Function(String route, {bool push}) onNavigate;
-  final List<Widget> extraBottomItems;
 
   @override
   Widget build(BuildContext context) {
@@ -724,7 +687,6 @@ class _NavList extends StatelessWidget {
             ],
           ),
         ],
-        ...extraBottomItems,
       ],
     );
   }

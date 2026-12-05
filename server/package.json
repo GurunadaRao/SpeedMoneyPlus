@@ -17,7 +17,9 @@
     "tunnel": "cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8860",
     "emulators": "node scripts/emulators.js",
     "seed:products": "node --env-file-if-exists=.env scripts/seed-products.js",
-    "razorpay:check": "node --env-file-if-exists=.env --env-file=.env.razorpay-test scripts/razorpay-live-check.js"
+    "seed:e2e": "node --env-file-if-exists=.env --env-file=.env.razorpay-test scripts/seed-e2e.js",
+    "razorpay:check": "node --env-file-if-exists=.env --env-file=.env.razorpay-test scripts/razorpay-live-check.js",
+    "backup:firebase": "node scripts/backup-firebase.js"
   },
   "license": "ISC",
   "type": "commonjs",

@@ -8,6 +8,7 @@ import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_theme.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../data/terms_repository.dart';
 import '../../domain/public_company_info.dart';
 
 /// Tabbed regulatory & legal policies screen (Terms, Privacy, Fair Practices Code, RBI/KFS).
@@ -112,23 +113,7 @@ class _LegalPoliciesScreenState extends ConsumerState<LegalPoliciesScreen>
       body: TabBarView(
         controller: _tabController,
         children: [
-          _PolicyTab(
-            sections: [
-              _PolicySection(
-                title: '1. Platform & Lending Terms',
-                body: '${company.name} operates a digital lending platform in accordance with '
-                    '${company.digitalLendingFramework}. Loan eligibility, sanction limits '
-                    '($loanRange), and repayment schedules are communicated transparently in your '
-                    'Key Fact Statement before acceptance.',
-              ),
-              _PolicySection(
-                title: '2. Borrower Obligations',
-                body: 'You agree to provide accurate identity, KYC, and income details during '
-                    'onboarding and loan application. Profile details are locked after onboarding '
-                    'and may only be updated through an admin-approved edit request.',
-              ),
-            ],
-          ),
+          const _TermsTab(),
           _PolicyTab(
             sections: [
               _PolicySection(
@@ -182,6 +167,65 @@ class _LegalPoliciesScreenState extends ConsumerState<LegalPoliciesScreen>
         ],
       ),
     );
+  }
+}
+
+/// The Terms and Conditions, loaded from the server (single source). Loading, error with retry, or the clauses.
+class _TermsTab extends ConsumerWidget {
+  const _TermsTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ref.watch(termsProvider).when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (_, _) => Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'We could not load the Terms and Conditions. Please check your connection and try again.',
+                    textAlign: TextAlign.center,
+                    style: AppFont.style(fontSize: 13, color: AppColors.textSecondary, height: 1.5),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton(onPressed: () => ref.invalidate(termsProvider), child: const Text('Retry')),
+                ],
+              ),
+            ),
+          ),
+          data: (terms) => ListView.separated(
+            padding: const EdgeInsets.all(16),
+            itemCount: terms.clauses.length + 1,
+            separatorBuilder: (_, _) => const SizedBox(height: 12),
+            itemBuilder: (context, i) {
+              if (i == 0) {
+                return Text(
+                  terms.title,
+                  style: AppFont.style(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.primaryDark),
+                );
+              }
+              final c = terms.clauses[i - 1];
+              return AppCard(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${c.number} ${c.title}',
+                      style: AppFont.style(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.primaryDark),
+                    ),
+                    for (final p in c.paragraphs) ...[
+                      const SizedBox(height: 8),
+                      Text(p, style: AppFont.style(fontSize: 13, color: AppColors.textSecondary, height: 1.5)),
+                    ],
+                  ],
+                ),
+              );
+            },
+          ),
+        );
   }
 }
 

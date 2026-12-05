@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/format/money.dart';
 import '../../../../core/network/api_client.dart';
@@ -319,24 +320,6 @@ class LoanDetailScreen extends ConsumerWidget {
   const LoanDetailScreen({super.key, required this.loanId});
   final String loanId;
 
-  Future<void> _cancel(BuildContext context, WidgetRef ref) async {
-    final ok = await confirmSheet(
-      context,
-      title: 'Cancel this application?',
-      message: 'Your application will be withdrawn. You can apply again at any time.',
-      confirmLabel: 'Cancel application',
-      destructive: true,
-    );
-    if (!ok) return;
-    try {
-      await ref.read(loanRepositoryProvider).cancel(loanId);
-      refreshLoans(ref, loanId);
-      AppToast.info('Application cancelled');
-    } on ApiException catch (e) {
-      AppToast.error(e.message);
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final loan = ref.watch(loanProvider(loanId));
@@ -347,13 +330,6 @@ class LoanDetailScreen extends ConsumerWidget {
       title: l?.productTitle ?? 'Loan',
       subtitle: l == null ? null : 'Ref ${l.reference}',
       onBack: () => context.canPop() ? context.pop() : context.go(AppRoutes.loans),
-      trailing: l != null && canCancel(l)
-          ? PopupMenuButton<void>(
-              tooltip: 'More',
-              icon: const Icon(LucideIcons.ellipsis),
-              itemBuilder: (_) => [PopupMenuItem(onTap: () => _cancel(context, ref), child: const Text('Cancel application'))],
-            )
-          : null,
       bottom: step != null && route != null ? PrimaryPillButton(label: _actionLabel(step), onPressed: () => _goAction(context, route)) : null,
       children: [
         AsyncBody<Loan>(value: loan, onRetry: () => ref.invalidate(loanProvider(loanId)), data: (l) => _LoanBody(loan: l)),
@@ -440,7 +416,7 @@ class _LoanBody extends ConsumerWidget {
             TextButton.icon(
               onPressed: () => context.push(AppRoutes.loanAgreement(l.loanId)),
               icon: const Icon(LucideIcons.fileText, size: 18),
-              label: const Text('View signed agreement'),
+              label: const Text('View signed sanction letter'),
             ),
             // Agreement PDF, payout certificate, receipts — available from signing on, not only once repaying.
             TextButton.icon(
@@ -448,6 +424,12 @@ class _LoanBody extends ConsumerWidget {
               icon: const Icon(LucideIcons.folderOpen, size: 18),
               label: const Text('Documents'),
             ),
+            if (l.payoutProofMime != null)
+              TextButton.icon(
+                onPressed: () => openPayoutProof(context, ref, l.loanId),
+                icon: const Icon(LucideIcons.receipt, size: 18),
+                label: const Text('Payout proof'),
+              ),
           ]),
         ),
       const SectionLabel('Activity'),
@@ -679,4 +661,37 @@ class _PaymentRow extends StatelessWidget {
           ),
         ]),
       );
+}
+
+/// The office's proof that the loan amount was sent (a transfer screenshot opens here, zoomable; a PDF bank advice
+/// opens in the phone's PDF viewer). The link is short-lived and only works for the loan's owner.
+Future<void> openPayoutProof(BuildContext context, WidgetRef ref, String loanId) async {
+  try {
+    final proof = await ref.read(loanRepositoryProvider).payoutProof(loanId);
+    if (!context.mounted) return;
+    if (!proof.mime.startsWith('image/')) {
+      if (!await launchUrl(proof.url, mode: LaunchMode.externalApplication)) AppToast.error('Could not open the payout proof.');
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8), child: Text('Payout proof', style: LoanStyle.label)),
+          Flexible(
+            child: InteractiveViewer(
+              maxScale: 5,
+              child: Image.network(
+                proof.url.toString(),
+                errorBuilder: (_, _, _) => const Padding(padding: EdgeInsets.all(24), child: Text('Could not load the picture.')),
+              ),
+            ),
+          ),
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close')),
+        ]),
+      ),
+    );
+  } on ApiException catch (e) {
+    AppToast.error(e.message);
+  }
 }

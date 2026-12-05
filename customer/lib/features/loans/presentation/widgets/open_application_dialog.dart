@@ -56,11 +56,6 @@ Future<void> showOpenApplicationDialog(BuildContext context, {required String lo
             child: Text(copy.goLabel, style: AppFont.style(fontSize: 14, fontWeight: FontWeight.w700)),
           ),
         ),
-        const SizedBox(height: 6),
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(),
-          child: Text('Keep exploring', style: AppFont.style(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
-        ),
       ]),
     ),
   );

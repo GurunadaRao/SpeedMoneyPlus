@@ -103,4 +103,26 @@ void main() {
       await t.pumpAndSettle();
     }
   });
+
+  // The sweep sizes are all below the desktop breakpoint, so the sidebar layout gets its own check.
+  testWidgets('overflow: console sidebar, expanded and collapsed @1280x800 x1.3', (t) async {
+    t.view.physicalSize = const Size(1280, 800);
+    t.view.devicePixelRatio = 1;
+    t.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(t.view.reset);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    final router = GoRouter(initialLocation: AppRoutes.home, routes: [
+      GoRoute(path: AppRoutes.home, builder: (_, _) => const AdminShell(route: AppRoutes.home, child: Center(child: Text('page')))),
+    ]);
+    await t.pumpWidget(ProviderScope(
+      overrides: [consoleRepositoryProvider.overrideWithValue(_Console()), adminProfileProvider.overrideWith((ref) async => _me)],
+      child: MaterialApp.router(routerConfig: router),
+    ));
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Collapse sidebar'), findsOneWidget);
+    await t.tap(find.byTooltip('Collapse sidebar'));
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Expand sidebar'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
 }

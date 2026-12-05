@@ -8,7 +8,8 @@ try { process.loadEnvFile(path.join(__dirname, '..', '.env')); } catch { /* no .
 const env = { ...process.env };
 if (env.FIREBASE_SERVICE_ACCOUNT_PATH) env.GOOGLE_APPLICATION_CREDENTIALS = path.resolve(__dirname, '..', env.FIREBASE_SERVICE_ACCOUNT_PATH);
 const project = env.FIREBASE_PROJECT_ID || 'v-max-df646';
-env.FUNCTIONS_DISCOVERY_TIMEOUT ??= '30'; // seconds; first loads on a cold Windows disk can be slow
+// Seconds. A cold Windows start took >30 s, the push triggers silently failed to load and no push was ever sent.
+env.FUNCTIONS_DISCOVERY_TIMEOUT ??= '120';
 
 const args = ['emulators:start', '--only', 'firestore,auth,functions', '--project', project, '--config', path.join(__dirname, '..', '..', 'firebase.json')];
 console.log(`[emulators] firebase ${args.join(' ')} (push credentials: ${env.GOOGLE_APPLICATION_CREDENTIALS ? 'service account' : 'none'})`);

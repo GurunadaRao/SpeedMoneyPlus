@@ -27,7 +27,7 @@ const DEFAULTS = {
     category: 'transactional', variables: ['amount', 'receiptNo'],
     channels: {
       sms: { en: { body: 'SpeedMoney Plus: we received {{amount}}. Receipt {{receiptNo}}. Thank you.' }, hi: { body: 'SpeedMoney Plus: हमें {{amount}} प्राप्त हुए। रसीद {{receiptNo}}। धन्यवाद।' } },
-      email: { en: { subject: 'Payment received: {{receiptNo}}', body: 'We received your payment of {{amount}}. Your receipt number is {{receiptNo}}.' } },
+      email: { en: { subject: 'Payment received: {{receiptNo}}', body: 'We received your payment of {{amount}}. Your EMI invoice number is {{receiptNo}}.' } },
     },
   },
   loan_disbursed: {

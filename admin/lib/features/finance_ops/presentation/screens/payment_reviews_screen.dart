@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/auth/admin_permissions.dart';
 import '../../../../core/format/money.dart';
 import '../../../../core/router/app_routes.dart';
+import '../../../../core/theme/app_tokens.dart';
+import '../../../../core/ui/index.dart';
 import '../../../../core/widgets/async_view.dart';
 import '../../../../core/widgets/permission_gate.dart';
 import '../../../loans/presentation/widgets/loan_dialogs.dart';
@@ -14,6 +16,9 @@ import '../finance_ops_providers.dart';
 import '../widgets/finance_dialogs.dart';
 
 final _day = DateFormat('d MMM y, h:mm a');
+
+TextStyle? _muted(BuildContext context) =>
+    Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
 
 /// Gateway payments that need a person: money received that could not be matched to a loan (refund it or mark it
 /// handled), and recorded payments whose gateway record disagrees with ours.
@@ -55,34 +60,40 @@ class PaymentReviewsScreen extends ConsumerWidget {
             },
             emptyText: 'Nothing needs a person right now.',
             children: [
-              if (r.parked.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('Unmatched payments', style: Theme.of(context).textTheme.titleMedium)),
+              if (r.parked.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: AppSpacing.xs), child: Text('Unmatched payments', style: Theme.of(context).textTheme.titleMedium)),
               for (final p in r.parked)
-                Card(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(formatPaise(p.amountPaise), style: Theme.of(context).textTheme.titleSmall),
-                      Text('${p.gatewayPaymentId}${p.createdAt == null ? '' : ' · ${_day.format(p.createdAt!)}'}', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                      const SizedBox(height: 4),
-                      Text('Why it was parked: ${p.reason}'),
-                      const SizedBox(height: 8),
-                      Wrap(spacing: 8, children: [
-                        FilledButton(onPressed: () => _refund(context, ref, p), child: const Text('Refund')),
-                        OutlinedButton(onPressed: () => _resolve(context, ref, p), child: const Text('Mark handled')),
-                      ]),
+                AppCard(
+                  margin: const EdgeInsets.only(bottom: AppSpacing.xs),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(formatPaise(p.amountPaise), style: Theme.of(context).textTheme.titleSmall),
+                    Text('${p.gatewayPaymentId}${p.createdAt == null ? '' : ' · ${_day.format(p.createdAt!)}'}', style: _muted(context)),
+                    const SizedBox(height: AppSpacing.xxs),
+                    Text('Why it was parked: ${p.reason}'),
+                    const SizedBox(height: AppSpacing.xs),
+                    Wrap(spacing: AppSpacing.xs, runSpacing: AppSpacing.xs, children: [
+                      AppButton(label: 'Refund', onPressed: () => _refund(context, ref, p)),
+                      AppButton(label: 'Mark handled', variant: AppButtonVariant.secondary, onPressed: () => _resolve(context, ref, p)),
                     ]),
-                  ),
+                  ]),
                 ),
-              if (r.mismatches.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8, bottom: 8), child: Text('Mismatches to investigate', style: Theme.of(context).textTheme.titleMedium)),
+              if (r.mismatches.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                  child: Text('Mismatches to investigate', style: Theme.of(context).textTheme.titleMedium),
+                ),
               for (final m in r.mismatches)
-                Card(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    title: Text('${formatPaise(m.amountPaise)} · ${m.reason}'),
-                    subtitle: Text('${m.gatewayPaymentId} · loan ${m.loanId}'),
-                    trailing: TextButton(onPressed: () => context.go(AppRoutes.request(m.loanId)), child: const Text('Open loan')),
-                  ),
+                AppCard(
+                  margin: const EdgeInsets.only(bottom: AppSpacing.xs),
+                  child: Row(children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('${formatPaise(m.amountPaise)} · ${m.reason}', style: Theme.of(context).textTheme.titleSmall),
+                        Text('${m.gatewayPaymentId} · loan ${m.loanId}', style: _muted(context)),
+                      ]),
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    AppButton(label: 'Open loan', variant: AppButtonVariant.ghost, onPressed: () => context.go(AppRoutes.request(m.loanId))),
+                  ]),
                 ),
             ],
           ),

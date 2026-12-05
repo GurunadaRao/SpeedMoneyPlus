@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_theme.dart';
+import '../../../../core/widgets/app_state_view.dart';
 import '../../../../core/widgets/otp_entry.dart';
 import '../../../../core/widgets/primary_pill_button.dart';
 import '../../domain/loan_journey.dart';
@@ -289,6 +290,16 @@ class ChoiceTile extends StatelessWidget {
 }
 
 /// A labelled text field in the loan style.
+/// Upper-cases letters as they are typed (PAN), whatever the keyboard does: some keyboards ignore
+/// TextCapitalization.characters.
+class UpperCaseFormatter extends TextInputFormatter {
+  const UpperCaseFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) =>
+      newValue.copyWith(text: newValue.text.toUpperCase());
+}
+
 class LoanField extends StatelessWidget {
   const LoanField({
     super.key,
@@ -373,39 +384,44 @@ class AsyncBody<T> extends StatelessWidget {
   Widget build(BuildContext context) => value.when(
         data: data,
         loading: () => const Center(child: Padding(padding: EdgeInsets.all(48), child: CircularProgressIndicator(color: AppColors.primary, strokeWidth: 2.5))),
-        error: (e, _) => EmptyState(
-          icon: LucideIcons.wifiOff,
-          title: 'Couldn’t load this',
-          message: e is ApiException ? e.message : 'Please check your connection and try again.',
-          action: SecondaryPillButton(label: 'Try again', onPressed: onRetry),
-        ),
+        error: (e, _) {
+          final isOffline = e is ApiException && (e.status == 0 || e.code == 'NETWORK');
+          return EmptyState(
+            icon: isOffline ? LucideIcons.wifiOff : LucideIcons.circleAlert,
+            kind: isOffline ? AppStateKind.offline : AppStateKind.error,
+            title: isOffline ? 'No internet connection' : 'Couldn’t load this',
+            message: e is ApiException ? e.message : 'Please check your connection and try again.',
+            action: SecondaryPillButton(label: 'Try again', onPressed: onRetry),
+          );
+        },
       );
 }
 
 class EmptyState extends StatelessWidget {
-  const EmptyState({super.key, required this.icon, required this.title, this.message, this.action});
+  const EmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.message,
+    this.action,
+    this.kind = AppStateKind.empty,
+    this.compact = false,
+  });
   final IconData icon;
   final String title;
   final String? message;
   final Widget? action;
+  final AppStateKind kind;
+  final bool compact;
 
   @override
-  Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 48),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(
-              width: 64,
-              height: 64,
-              decoration: const BoxDecoration(color: AppColors.primarySubtle, shape: BoxShape.circle),
-              child: Icon(icon, color: AppColors.primary, size: 28),
-            ),
-            const SizedBox(height: 18),
-            Text(title, textAlign: TextAlign.center, style: LoanStyle.heading),
-            if (message != null) ...[const SizedBox(height: 6), Text(message!, textAlign: TextAlign.center, style: LoanStyle.body)],
-            if (action != null) ...[const SizedBox(height: 20), action!],
-          ]),
-        ),
+  Widget build(BuildContext context) => AppStateView(
+        kind: kind,
+        fallbackIcon: icon,
+        title: title,
+        message: message,
+        action: action,
+        compact: compact,
       );
 }
 

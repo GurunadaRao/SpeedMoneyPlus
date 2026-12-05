@@ -205,7 +205,7 @@ async function decide(adminId, adjId, raw) {
       const closed = summary.outstandingPaise === 0;
       const patch = { summary };
       if (closed) {
-        const docs = documents.enqueue(tx, loan, [{ type: 'closure_certificate' }], now);
+        const docs = documents.enqueue(tx, loan, [{ type: 'noc' }], now);
         Object.assign(patch, { ...docs.patch, closureDocId: docs.ids[0], status: fsm.assert(loan.status, 'close'), closedAt: now, closedAs: 'waived', ...terminalFields(now) });
         closeEffects(tx, loan, lp, now, { how: 'Loan closed after a waiver' });
       }

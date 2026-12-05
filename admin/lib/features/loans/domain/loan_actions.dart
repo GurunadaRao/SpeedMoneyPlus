@@ -2,7 +2,7 @@ import '../../../core/auth/admin_permissions.dart';
 import 'loan_models.dart';
 
 /// Things staff can do on a loan screen.
-enum LoanAction { approve, reject, returnItems, clearReturns, verifyBank, startPayout, confirmPayout, recordPayment, assignAgent, viewIdentity }
+enum LoanAction { approve, reject, returnItems, clearReturns, verifyBank, startPayout, confirmPayout, addPayoutProof, recordPayment, assignAgent, viewIdentity }
 
 /// Which controls to SHOW for this loan and this admin. A convenience, not security: it mirrors the server's rules
 /// (permissions + loan state + separation of duties) so staff are not offered buttons that would be refused.
@@ -23,6 +23,8 @@ Set<LoanAction> availableActions(LoanDetail d, {required String? role, required 
     if (can(AdminPermission.loansDisburse) && d.readyToDisburse && !d.payoutStarted) LoanAction.startPayout,
     if (can(AdminPermission.loansDisburse) && d.readyToDisburse && d.payoutStarted && adminId != null && (!payoutSeparation || (adminId != d.disbursement.startedBy && adminId != d.bankVerifiedBy)))
       LoanAction.confirmPayout,
+    // Paid out without proof (before proof existed): add it afterwards.
+    if (can(AdminPermission.loansDisburse) && d.disbursement.disbursedAt != null && d.disbursement.proof == null) LoanAction.addPayoutProof,
     if (can(AdminPermission.paymentsRecord) && d.status == LoanStatus.active) ...{LoanAction.recordPayment, LoanAction.assignAgent},
     if (can(AdminPermission.piiRead) && d.aadhaarMasked != null) LoanAction.viewIdentity,
   };

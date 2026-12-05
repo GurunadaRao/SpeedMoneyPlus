@@ -205,7 +205,7 @@ class AgreementPanel extends StatelessWidget {
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (!signed)
           Text(
-            'Once the customer signs, the agreement PDF, its SHA-256 hash and the payout documents appear here.',
+            'Once the customer signs, the sanction letter PDF, its SHA-256 hash and the payout documents appear here.',
             style: theme.textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
           ),
         if (d.agreementHash case final hash?) _HashBox(hash),

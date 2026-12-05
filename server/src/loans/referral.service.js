@@ -1,6 +1,6 @@
-// Optional referral at apply time: the customer enters a referrer's mobile number; an OTP goes to that number and the
+// Referral at apply time (required unless policy.referralRequired is off): the customer enters a referrer's mobile number; an OTP goes to that number and the
 // customer types it in (so the referrer has consented). Verified before the loan is submitted, then attached to it.
-//   referrals/{ref_…} = { referralId, referredUid, phoneToken (encrypted), phoneMasked, status: pending|verified|attached, proofId, resendCount,
+//   referrals/{ref_…} = { referralId, referredUid, name (the referrer's name as the customer typed it), phoneToken (encrypted), phoneMasked, status: pending|verified|attached, proofId, resendCount,
 //     verifiedAt, proofHash, referredLoanId, expireAt (TTL, cleared on attach), createdAt, updatedAt }
 // The OTP proof itself is short-lived (auth_proofs TTL); `proofHash` + `verifiedAt` are what is kept for audit.
 const { z } = require('zod');
@@ -8,7 +8,7 @@ const { db } = require('../config/firebase');
 const config = require('../config');
 const { AppError } = require('../errors');
 const { audit } = require('../lib/audit');
-const { phone, otp, toMsg91Identifier } = require('../lib/validators');
+const { phone, otp, personName, toMsg91Identifier } = require('../lib/validators');
 const proofs = require('../auth/proof.service');
 const { newId, sha256 } = require('./common');
 const { getPii } = require('../security/pii');
@@ -20,7 +20,7 @@ const phoneContext = (referralId) => `referrals/${referralId}#phone`;
 // The referrer's full number, for the server's own checks and audited staff/agent views. Never stored in clear.
 const referralPhone = (r) => (r?.phoneToken ? getPii().decrypt(r.phoneToken, phoneContext(r.referralId)) : null);
 
-const startBody = z.object({ phone }).strict();
+const startBody = z.object({ phone, name: personName }).strict();
 const verifyBody = z.object({ referralId: z.string().regex(/^ref_[a-f0-9]{24}$/), otp }).strict();
 const resendBody = z.object({ referralId: z.string().regex(/^ref_[a-f0-9]{24}$/) }).strict();
 
@@ -32,7 +32,7 @@ async function owned(uid, referralId, reader = null) {
 }
 
 async function start(uid, raw) {
-  const { phone: referrerPhone } = startBody.parse(raw);
+  const { phone: referrerPhone, name } = startBody.parse(raw);
   const me = await db().doc(`users/${uid}`).get();
   if (!me.exists || !me.data().onboardingCompletedAt) throw new AppError(403, 'ONBOARDING_INCOMPLETE');
   if (me.data().phone === referrerPhone) throw new AppError(422, 'INVALID_REFERRAL_PHONE');
@@ -46,7 +46,7 @@ async function start(uid, raw) {
   const now = new Date();
   const referralId = newId('ref');
   await col().doc(referralId).create({
-    referralId, referredUid: uid, phoneToken: getPii().encrypt(referrerPhone, phoneContext(referralId)), phoneMasked: maskPhone(referrerPhone), status: 'pending', proofId, resendCount: 0,
+    referralId, referredUid: uid, name, phoneToken: getPii().encrypt(referrerPhone, phoneContext(referralId)), phoneMasked: maskPhone(referrerPhone), status: 'pending', proofId, resendCount: 0,
     verifiedAt: null, proofHash: null, referredLoanId: null, createdAt: now, updatedAt: now,
     expireAt: new Date(now.getTime() + config.policy.referralUnattachedTtlHours * 3600e3), // TTL: unattached referrals are purged
   });

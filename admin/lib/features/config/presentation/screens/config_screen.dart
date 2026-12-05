@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/format/money.dart';
+import '../../../../core/theme/app_tokens.dart';
+import '../../../../core/ui/index.dart';
 import '../../../ops_common/ops_common.dart';
 import '../../domain/config_models.dart';
 import '../config_providers.dart';
@@ -26,14 +28,12 @@ class ConfigScreen extends ConsumerWidget {
     final c = TextEditingController();
     final name = await showDialog<String>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => AlertDialog(
-          title: const Text('New flag'),
-          content: TextField(controller: c, decoration: const InputDecoration(labelText: 'Name (lower_case_with_underscores)'), onChanged: (_) => set(() {})),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            FilledButton(onPressed: _flagName.hasMatch(c.text.trim()) ? () => Navigator.pop(ctx, c.text.trim()) : null, child: const Text('Create')),
-          ],
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (_, set) => AppFormDialog(
+          title: 'New flag',
+          confirmLabel: 'Create',
+          onConfirm: _flagName.hasMatch(c.text.trim()) ? () => Navigator.pop(dialogContext, c.text.trim()) : null,
+          content: AppTextField(label: 'Name (lower_case_with_underscores)', controller: c, onChanged: (_) => set(() {})),
         ),
       ),
     );
@@ -44,14 +44,12 @@ class ConfigScreen extends ConsumerWidget {
     final c = TextEditingController(text: current);
     final version = await showDialog<String>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => AlertDialog(
-          title: Text('Minimum $app app version'),
-          content: TextField(controller: c, decoration: const InputDecoration(labelText: 'Version, e.g. 1.4.0'), onChanged: (_) => set(() {})),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            FilledButton(onPressed: _version.hasMatch(c.text.trim()) ? () => Navigator.pop(ctx, c.text.trim()) : null, child: const Text('Next')),
-          ],
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (_, set) => AppFormDialog(
+          title: 'Minimum $app app version',
+          confirmLabel: 'Next',
+          onConfirm: _version.hasMatch(c.text.trim()) ? () => Navigator.pop(dialogContext, c.text.trim()) : null,
+          content: AppTextField(label: 'Version, e.g. 1.4.0', controller: c, onChanged: (_) => set(() {})),
         ),
       ),
     );
@@ -63,41 +61,38 @@ class ConfigScreen extends ConsumerWidget {
   }
 
   Future<void> _officer(BuildContext context, WidgetRef ref, OfficerInfo? o) async {
-    final done = await showDialog<bool>(context: context, builder: (_) => _OfficerDialog(o));
+    final done = await showDialog<bool>(context: context, builder: (dialogContext) => _OfficerDialog(o));
     if (done == true) ref.invalidate(appConfigProvider);
   }
 
   Future<void> _lateFee(BuildContext context, WidgetRef ref, LendingPolicy p) async {
-    final done = await showDialog<bool>(context: context, builder: (_) => _LateFeeDialog(p));
+    final done = await showDialog<bool>(context: context, builder: (dialogContext) => _LateFeeDialog(p));
     if (done == true) ref.invalidate(lendingPolicyProvider);
   }
 
   Future<void> _emiDates(BuildContext context, WidgetRef ref, LendingPolicy p) async {
-    final done = await showDialog<bool>(context: context, builder: (_) => _EmiDatesDialog(p));
+    final done = await showDialog<bool>(context: context, builder: (dialogContext) => _EmiDatesDialog(p));
     if (done == true) ref.invalidate(lendingPolicyProvider);
   }
 
   static String _day(int n) => '$n${n % 100 >= 11 && n % 100 <= 13 ? 'th' : const {1: 'st', 2: 'nd', 3: 'rd'}[n % 10] ?? 'th'}';
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ListView(padding: const EdgeInsets.all(16), children: [
+  Widget build(BuildContext context, WidgetRef ref) => ListView(padding: const EdgeInsets.all(AppSpacing.md), children: [
         OpsBody<AppConfigState>(
           value: ref.watch(appConfigProvider),
           onRetry: () => ref.invalidate(appConfigProvider),
-          data: (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            OpsSection('Feature flags', trailing: TextButton(onPressed: () => _newFlag(context, ref), child: const Text('New flag'))),
+          data: (c) => AppCard(
+            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            OpsSection('Feature flags', trailing: AppButton(label: 'New flag', variant: AppButtonVariant.ghost, onPressed: () => _newFlag(context, ref))),
             if (c.flags.isEmpty) const Text('No flags set. "maintenance" puts the apps into maintenance mode.'),
             for (final e in c.flags.entries)
               SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(e.key), value: e.value, onChanged: (v) => _flag(context, ref, e.key, v)),
             const OpsSection('Minimum app versions'),
-            for (final a in _apps)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(a),
-                trailing: Text(c.minVersions[a] ?? 'Not set'),
-                onTap: () => _minVersion(context, ref, a, c.minVersions[a]),
-              ),
-            OpsSection('Grievance officer', trailing: TextButton(onPressed: () => _officer(context, ref, c.officer), child: Text(c.officer == null ? 'Set' : 'Edit'))),
+            for (final a in _apps) _VersionRow(app: a, version: c.minVersions[a], onTap: () => _minVersion(context, ref, a, c.minVersions[a])),
+            OpsSection('Grievance officer',
+                trailing: AppButton(label: c.officer == null ? 'Set' : 'Edit', variant: AppButtonVariant.ghost, onPressed: () => _officer(context, ref, c.officer))),
             if (c.officer == null)
               const Text('Not set. Required for the apps and documents.')
             else ...[
@@ -107,19 +102,25 @@ class ConfigScreen extends ConsumerWidget {
               OpsRow('Address', c.officer!.address),
             ],
           ]),
+          ),
         ),
         OpsBody<LendingPolicy>(
           value: ref.watch(lendingPolicyProvider),
           onRetry: () => ref.invalidate(lendingPolicyProvider),
-          data: (p) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            OpsSection('EMI dates', trailing: TextButton(onPressed: () => _emiDates(context, ref, p), child: const Text('Edit'))),
+          data: (p) => AppCard(
+            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            OpsSection('EMI dates', trailing: AppButton(label: 'Edit', variant: AppButtonVariant.ghost, onPressed: () => _emiDates(context, ref, p))),
             OpsRow('Monthly loans', 'the ${_day(p.monthlyEmiDay)} of every month'),
             OpsRow('Every-15-days loans', 'the ${_day(p.biweeklyEmiDays[0])} and ${_day(p.biweeklyEmiDays[1])}'),
-            const Padding(
-              padding: EdgeInsets.only(top: 4, bottom: 8),
-              child: Text('Customers choose before signing whether EMIs start this month (if the date is still ahead when the money arrives) or next month. A change applies to loans signed after it.'),
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xxs, bottom: AppSpacing.xs),
+              child: Text(
+                'Customers choose before signing whether EMIs start this month (if the date is still ahead when the money arrives) or next month. A change applies to loans signed after it.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
             ),
-            OpsSection('Late fee', trailing: TextButton(onPressed: () => _lateFee(context, ref, p), child: const Text('Edit'))),
+            OpsSection('Late fee', trailing: AppButton(label: 'Edit', variant: AppButtonVariant.ghost, onPressed: () => _lateFee(context, ref, p))),
             OpsRow('Charged', p.lateFeeEnabled ? 'Yes' : 'No (off)'),
             OpsRow('Grace period', '${p.graceDays} days'),
             OpsRow('Fee per overdue instalment', formatPaise(p.flatPaise)),
@@ -129,22 +130,69 @@ class ConfigScreen extends ConsumerWidget {
             OpsRow('Interest rebate', formatBps(p.rebateBps)),
             OpsRow('Fee on remaining principal', formatBps(p.feeBps)),
           ]),
+          ),
         ),
-        const OpsSection('Background jobs'),
         OpsBody<List<JobState>>(
           value: ref.watch(jobsProvider),
           onRetry: () => ref.invalidate(jobsProvider),
-          data: (jobs) => Column(children: [
-            for (final j in jobs)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(j.name),
-                subtitle: Text(j.lastError ?? 'Last success ${stamp(j.lastSuccessAt)}'),
-                trailing: switch (j.state) { 'healthy' => const OpsChip.good('Healthy'), 'never_ran' => const OpsChip('Not run yet'), 'stale' => const OpsChip.warn('Stale'), _ => const OpsChip.bad('Failing') },
-              ),
-          ]),
+          data: (jobs) => AppCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const OpsSection('Background jobs'),
+              if (jobs.isEmpty) const Text('No background jobs have reported yet.'),
+              for (final j in jobs) _JobRow(j),
+            ]),
+          ),
         ),
       ]);
+}
+
+class _VersionRow extends StatelessWidget {
+  const _VersionRow({required this.app, required this.version, required this.onTap});
+  final String app;
+  final String? version;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: AppRadius.smAll,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: AppSizes.touch),
+        child: Row(children: [
+          Expanded(child: Text(app, style: theme.textTheme.bodyLarge)),
+          Text(version ?? 'Not set', style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+          const SizedBox(width: AppSpacing.xxs),
+          Icon(Icons.chevron_right, size: AppIconSize.md, color: theme.colorScheme.onSurfaceVariant),
+        ]),
+      ),
+    );
+  }
+}
+
+class _JobRow extends StatelessWidget {
+  const _JobRow(this.j);
+  final JobState j;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(j.name, style: theme.textTheme.bodyLarge),
+            Text(j.lastError ?? 'Last success ${stamp(j.lastSuccessAt)}',
+                style: theme.textTheme.bodySmall?.copyWith(color: j.lastError == null ? theme.colorScheme.onSurfaceVariant : theme.colorScheme.error)),
+          ]),
+        ),
+        const SizedBox(width: AppSpacing.xs),
+        switch (j.state) { 'healthy' => const OpsChip.good('Healthy'), 'never_ran' => const OpsChip('Not run yet'), 'stale' => const OpsChip.warn('Stale'), _ => const OpsChip.bad('Failing') },
+      ]),
+    );
+  }
 }
 
 class _OfficerDialog extends ConsumerStatefulWidget {
@@ -182,23 +230,22 @@ class _OfficerDialogState extends ConsumerState<_OfficerDialog> {
 
   @override
   Widget build(BuildContext context) {
-    Widget f(String label, TextEditingController c, {TextInputType? type}) =>
-        TextField(controller: c, keyboardType: type, decoration: InputDecoration(labelText: label), onChanged: (_) => setState(() {}));
-    return AlertDialog(
-      title: const Text('Grievance officer'),
-      content: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          f('Name', _name),
-          f('Email', _email, type: TextInputType.emailAddress),
-          f('Phone (10 digits)', _phone, type: TextInputType.phone),
-          f('Address', _address),
-          f('Hours (optional)', _hours),
-        ]),
-      ),
-      actions: [
-        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: _valid && !_busy ? _save : null, child: const Text('Save')),
-      ],
+    Widget f(String label, TextEditingController c, {TextInputType? type}) => Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          child: AppTextField(label: label, controller: c, keyboardType: type, onChanged: (_) => setState(() {})),
+        );
+    return AppFormDialog(
+      title: 'Grievance officer',
+      confirmLabel: 'Save',
+      busy: _busy,
+      onConfirm: _valid && !_busy ? _save : null,
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        f('Name', _name),
+        f('Email', _email, type: TextInputType.emailAddress),
+        f('Phone (10 digits)', _phone, type: TextInputType.phone),
+        f('Address', _address),
+        f('Hours (optional)', _hours),
+      ]),
     );
   }
 }
@@ -248,26 +295,27 @@ class _EmiDatesDialogState extends ConsumerState<_EmiDatesDialog> {
   @override
   Widget build(BuildContext context) {
     Widget f(String label, TextEditingController c) =>
-        TextField(controller: c, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: label), onChanged: (_) => setState(() {}));
+        AppTextField(label: label, controller: c, keyboardType: TextInputType.number, onChanged: (_) => setState(() {}));
     final error = _error;
-    return AlertDialog(
-      title: const Text('EMI dates'),
-      content: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          f('Monthly loans: EMI day (1–28)', _monthly),
-          const SizedBox(height: 8),
-          Row(children: [
-            Expanded(child: f('Every 15 days: first day', _first)),
-            const SizedBox(width: 12),
-            Expanded(child: f('Second day', _second)),
-          ]),
-          if (error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+    return AppFormDialog(
+      title: 'EMI dates',
+      confirmLabel: 'Save',
+      busy: _busy,
+      onConfirm: error == null && !_busy ? _save : null,
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        f('Monthly loans: EMI day (1–28)', _monthly),
+        const SizedBox(height: AppSpacing.sm),
+        Row(children: [
+          Expanded(child: f('Every 15 days: first day', _first)),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(child: f('Second day', _second)),
         ]),
-      ),
-      actions: [
-        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: error == null && !_busy ? _save : null, child: const Text('Save')),
-      ],
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: Text(error, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error)),
+          ),
+      ]),
     );
   }
 }
@@ -310,19 +358,19 @@ class _LateFeeDialogState extends ConsumerState<_LateFeeDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Late fee'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Charge late fees'), value: _enabled, onChanged: (v) => setState(() => _enabled = v)),
-            TextField(controller: _grace, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Grace days (0–30)'), onChanged: (_) => setState(() {})),
-            TextField(controller: _flat, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Fee per overdue instalment (₹)'), onChanged: (_) => setState(() {})),
-            TextField(controller: _cap, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Cap (₹)'), onChanged: (_) => setState(() {})),
-          ]),
-        ),
-        actions: [
-          TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(onPressed: _valid && !_busy ? _save : null, child: const Text('Save')),
-        ],
+  Widget build(BuildContext context) => AppFormDialog(
+        title: 'Late fee',
+        confirmLabel: 'Save',
+        busy: _busy,
+        onConfirm: _valid && !_busy ? _save : null,
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Charge late fees'), value: _enabled, onChanged: (v) => setState(() => _enabled = v)),
+          const SizedBox(height: AppSpacing.xs),
+          AppTextField(label: 'Grace days (0–30)', controller: _grace, keyboardType: TextInputType.number, onChanged: (_) => setState(() {})),
+          const SizedBox(height: AppSpacing.sm),
+          AppTextField(label: 'Fee per overdue instalment (₹)', controller: _flat, keyboardType: TextInputType.number, onChanged: (_) => setState(() {})),
+          const SizedBox(height: AppSpacing.sm),
+          AppTextField(label: 'Cap (₹)', controller: _cap, keyboardType: TextInputType.number, onChanged: (_) => setState(() {})),
+        ]),
       );
 }

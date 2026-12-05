@@ -61,6 +61,19 @@ test('notary documents', { skip: !EMU && 'run via npm run test:emu' }, async (t)
     assert.deepEqual(expect(await list(c.uid), 200).documents.map((r) => r.mime), ['image/jpeg', 'application/pdf']);
   });
 
+  await t.test('erased customer: existing papers are kept (legal records) and stay viewable/removable, new ones are refused', async () => {
+    const e = await customer(uniq('nte'));
+    const { s } = await upload(e.uid, L.pdf(), 'application/pdf', { title: 'Indemnity bond', category: 'indemnity_bond' });
+    const pending = expect(await sign(e.uid, { mime: 'application/pdf', sizeBytes: 100 }), 201); // signed before erasure
+    await getFileStore().put(pending.fileRef, L.pdf());
+    await db().doc(`users/${e.uid}`).update({ accountStatus: 'erased', firstName: null, lastName: null, phone: null });
+    expect(await sign(e.uid, { mime: 'application/pdf', sizeBytes: 100 }), 409, 'ACCOUNT_ERASED');
+    expect(await create(e.uid, { docId: pending.docId, fileRef: pending.fileRef, ...meta }), 409, 'ACCOUNT_ERASED');
+    assert.deepEqual(expect(await list(e.uid), 200).documents.map((d) => d.docId), [s.docId], 'the earlier paper is still there');
+    expect(await link(s.docId), 200);
+    expect(await remove(s.docId, { reason: 'Customer relationship closed' }), 200);
+  });
+
   await t.test('sign: unknown customer, wrong type, too large, bad body', async () => {
     expect(await sign('nobody_xyz_123', { mime: 'application/pdf', sizeBytes: 100 }), 404, 'NOT_FOUND');
     expect(await sign(sup.adminId, { mime: 'application/pdf', sizeBytes: 100 }), 404, 'NOT_FOUND'); // an admin id is not a customer

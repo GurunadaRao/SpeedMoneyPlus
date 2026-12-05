@@ -39,16 +39,19 @@ const view = (d) => ({
 });
 const fileRefPattern = (uid, docId) => new RegExp(`^notary/${uid}_${docId}_\\d{8}T\\d{6}Z_[a-f0-9]{32}$`);
 
-async function assertCustomer(uid) {
+// `forNew`: adding papers to an erased customer is refused. Existing papers stay readable and removable: like loan
+// and KYC records they are kept when a customer is erased (legal records); erasure clears the personal profile only.
+async function assertCustomer(uid, { forNew = false } = {}) {
   if (typeof uid !== 'string' || !UID.test(uid)) throw new AppError(404, 'NOT_FOUND');
   const u = (await db().doc(`users/${uid}`).get()).data();
   if (!u || u.role !== 'customer') throw new AppError(404, 'NOT_FOUND');
+  if (forNew && u.accountStatus === 'erased') throw new AppError(409, 'ACCOUNT_ERASED');
 }
 
 // A signed upload link for ONE object whose name the server picked (bound to this customer and a new document id).
 async function sign(uid, raw) {
   const b = signSchema.parse(raw);
-  await assertCustomer(uid);
+  await assertCustomer(uid, { forNew: true });
   if (b.sizeBytes > config.policy.maxUploadBytes) throw new AppError(422, 'FILE_TOO_LARGE');
   const docId = newId('nd');
   const fileRef = `notary/${uid}_${docId}_${stamp(new Date())}_${crypto.randomBytes(16).toString('hex')}`;
@@ -58,7 +61,7 @@ async function sign(uid, raw) {
 
 async function create(adminId, uid, raw) {
   const b = createSchema.parse(raw);
-  await assertCustomer(uid);
+  await assertCustomer(uid, { forNew: true });
   if (!fileRefPattern(uid, b.docId).test(b.fileRef)) throw new AppError(422, 'INVALID_FILE_REF'); // not this customer's, not this document's
   const buf = await getFileStore().read(b.fileRef, config.policy.maxUploadBytes);
   if (!buf || !buf.length) throw new AppError(422, 'FILE_NOT_UPLOADED');

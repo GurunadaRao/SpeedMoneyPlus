@@ -34,10 +34,10 @@ test('generated documents: queue, render, download, verify, revoke', { skip: !EM
     return { c, loanId };
   }
 
-  await t.test('agreement + payout certificate are queued with the events, rendered by the worker, downloadable by the owner only', async () => {
+  await t.test('sanction letter + disbursement invoice are queued with the events, rendered by the worker, downloadable by the owner only', async () => {
     const { c, loanId } = await activeLoan();
     let docs = await docsOf(loanId);
-    assert.deepEqual(docs.map((d) => [d.type, d.status]), [['agreement', 'pending'], ['disbursement_certificate', 'pending']]);
+    assert.deepEqual(docs.map((d) => [d.type, d.status]), [['sanction_letter', 'pending'], ['disbursement_invoice', 'pending']]);
     const short = loanId.slice(-8).toUpperCase();
     assert.deepEqual(docs.map((d) => d.serial), [`SM-${short}-001`, `SM-${short}-002`]);
     for (const d of docs) assert.match(d.verifyId, /^[A-Za-z0-9_-]{22}$/);
@@ -56,16 +56,42 @@ test('generated documents: queue, render, download, verify, revoke', { skip: !EM
       assert.match(d.signature, /^[a-f0-9]{64}$/);
     }
     const [agreementHtml, payoutHtml] = rendered.slice(-2);
-    for (const s of [`SM-${short}-001`, loanId, 'Priya Sharma', `/r/${docs[0].verifyId}`, docs[0].contentHash, 'XXXXXX1234', 'Rahul Sharma']) assert.ok(agreementHtml.includes(s), `agreement prints ${s}`);
+    for (const s of [`SM-${short}-001`, loanId, 'Priya Sharma', 'Key Facts Statement', 'Part 2 (Other qualitative information)', 'COMPUTATION OF APR', 'SANCTION LETTER',
+      'Sayyam Investments Private Limited', 'Designation: Director', 'alt="Company signature"', 'alt="Borrower signature" src="data:image/']) assert.ok(agreementHtml.includes(s), `sanction letter prints ${s}`);
+    assert.match(agreementHtml, /Signed on \d{2} \w{3} \d{4}, \d{2}:\d{2}:\d{2} (AM|PM) IST/, 'borrower signature carries the OTP signing time');
+    assert.equal((agreementHtml.match(/Accepted electronically with OTP on \d{2} \w{3} \d{4}, \d{2}:\d{2}:\d{2} (AM|PM) IST/g) || []).length, 2, 'OTP acceptance under the KFS and the letter');
+    for (const d of docs) assert.ok(!rendered.slice(-2).some((x) => x.includes(d.contentHash) || x.includes(d.verifyId)), 'no fingerprint or verify id printed');
     L.assertNoLeak([agreementHtml, payoutHtml], [L.AADHAAR, L.PAN, L.BANK.accountNumber, '9876501234']);
-    assert.ok(payoutHtml.includes('Disbursement Certificate') && payoutHtml.includes('₹'));
+    // the disbursement invoice is short, like an EMI invoice: no signature page
+    for (const s of ['Disbursement Invoice', 'Amount paid out', 'Bank reference (UTR)', 'Priya Sharma', 'Charges deducted']) assert.ok(payoutHtml.includes(s), `invoice prints ${s}`);
+    assert.ok(!payoutHtml.includes('<img src="data:image/png;base64,') && !payoutHtml.includes('Signed on'), 'no signature page');
 
     const listed = expect(await list(c, loanId), 200).documents;
-    assert.deepEqual(listed.map((d) => [d.type, d.status]), [['agreement', 'active'], ['disbursement_certificate', 'active']]);
+    assert.deepEqual(listed.map((d) => [d.type, d.status]), [['sanction_letter', 'active'], ['disbursement_invoice', 'active']]);
     assert.deepEqual(Object.keys(listed[0]).sort(), ['docId', 'generatedAt', 'revokedAt', 'serial', 'status', 'title', 'type', 'verifyUrl']);
     const dl = expect(await download(c, docs[0].docId), 200);
-    assert.match(dl.url, new RegExp(`^memory://${loanId}/${docs[0].docId}\\.pdf\\?expires=\\d+$`));
+    assert.match(dl.url, new RegExp(`^memory://${loanId}/${loanId}_sanction-letter_${docs[0].docId}\\.pdf\\?expires=\\d+$`));
     assert.ok(new Date(dl.expiresAt) - Date.now() <= 300_000, 'short-lived link');
+
+    // With a public address the link goes through this server, which names the file <loan number>_<type>.pdf.
+    const relay = require('express')().use('/files', require('../../src/files/links').router).listen(0);
+    h.config.publicUrl = `http://127.0.0.1:${relay.address().port}`;
+    try {
+      for (const [d, name] of [[docs[0], `${loanId}_sanction-letter.pdf`], [docs[1], `${loanId}_disbursement-invoice.pdf`]]) {
+        const named = expect(await download(c, d.docId), 200);
+        assert.match(named.url, new RegExp(`/files/gdoc/${d.docId}\\?m=GET&exp=\\d+&sig=[a-f0-9]{64}$`));
+        const r = await fetch(named.url, { headers: { Connection: 'close' } });
+        assert.equal(r.status, 200);
+        assert.equal(r.headers.get('content-disposition'), `attachment; filename="${name}"`);
+        assert.equal(r.headers.get('content-type'), 'application/pdf');
+        assert.deepEqual(Buffer.from(await r.arrayBuffer()), store.get(d.storageId));
+        const forged = await fetch(named.url.replace(/sig=[a-f0-9]+/, `sig=${'0'.repeat(64)}`), { headers: { Connection: 'close' } });
+        assert.equal(forged.status, 403);
+      }
+    } finally {
+      h.config.publicUrl = null;
+      relay.close();
+    }
 
     const other = await customer(uniq('do'));
     expect(await download(other, docs[0].docId), 404, 'NOT_FOUND');
@@ -86,7 +112,7 @@ test('generated documents: queue, render, download, verify, revoke', { skip: !EM
     await processOnce({ loanId });
     const [d] = await docsOf(loanId);
     const v = expect(await verify(d.verifyId), 200);
-    assert.deepEqual(v, { valid: true, status: 'active', type: 'agreement', title: 'Loan Agreement', serial: d.serial, issuedAt: v.issuedAt, revokedAt: null, sha256: d.sha256, contentHash: d.contentHash });
+    assert.deepEqual(v, { valid: true, status: 'active', type: 'sanction_letter', title: 'Sanction Letter', serial: d.serial, issuedAt: v.issuedAt, revokedAt: null, sha256: d.sha256, contentHash: d.contentHash });
     assert.ok(!JSON.stringify(v).includes('Priya') && !JSON.stringify(v).includes(loanId), 'no name, no loan id');
     assert.equal(expect(await verify(d.verifyId, `?sha256=${d.sha256}`), 200).fileMatches, true);
     assert.equal(expect(await verify(d.verifyId, `?sha256=${'0'.repeat(64)}`), 200).fileMatches, false);
@@ -111,15 +137,15 @@ test('generated documents: queue, render, download, verify, revoke', { skip: !EM
     assert.ok((await (await fetch(`${base}/r/${d.verifyId}`)).text()).includes('Cannot be verified'));
   });
 
-  await t.test('receipts per payment; a reversal revokes the receipt (and the closure certificate if the loan reopens)', async () => {
+  await t.test('receipts per payment; a reversal revokes the receipt (and the NOC if the loan reopens)', async () => {
     const { c, loanId } = await activeLoan();
     expect(await pay(loanId, 100_000), 201);
     let docs = await docsOf(loanId);
-    const receipt = docs.find((d) => d.type === 'receipt');
+    const receipt = docs.find((d) => d.type === 'emi_invoice');
     assert.ok(receipt.serial.endsWith('-003'), 'the per-loan number keeps counting');
     assert.match(receipt.paymentId, /^pay_/);
     await processOnce({ loanId });
-    assert.ok(rendered.at(-1).includes('Payment Receipt') && rendered.at(-1).includes('Instalment 1'));
+    assert.ok(rendered.at(-1).includes('EMI Invoice') && rendered.at(-1).includes('Invoice number') && rendered.at(-1).includes('Instalment 1'));
 
     expect(await api('POST', `/api/admin/payments/${receipt.paymentId}/reverse`, { token: A.token, body: { reason: 'Bounced bank transfer' } }), 200);
     const revoked = (await db().doc(`documents/${receipt.docId}`).get()).data();
@@ -132,18 +158,42 @@ test('generated documents: queue, render, download, verify, revoke', { skip: !EM
     expect(await api('GET', `/api/admin/generated-documents/${receipt.docId}/download`, { token: A.token }), 200); // kept for the record
     assert.equal(expect(await list(c, loanId), 200).documents.find((d) => d.docId === receipt.docId).status, 'revoked');
 
-    // pay everything: receipt + closure certificate; reverse it: the loan reopens and both are revoked
+    // pay everything: invoice + NOC; reverse it: the loan reopens and both are revoked
     const left = (await db().doc(`loans/${loanId}`).get()).data().summary.outstandingPaise;
     expect(await pay(loanId, left), 201);
     docs = await docsOf(loanId);
-    const closure = docs.find((d) => d.type === 'closure_certificate');
-    const last = docs.filter((d) => d.type === 'receipt').at(-1);
+    const closure = docs.find((d) => d.type === 'noc');
+    const last = docs.filter((d) => d.type === 'emi_invoice').at(-1);
     await processOnce({ loanId });
-    assert.ok(rendered.slice(-2).some((x) => x.includes('NO DUES')));
+    const nocHtml = rendered.slice(-2).find((x) => x.includes('No Objection Certificate'));
+    assert.ok(nocHtml, 'the NOC was rendered');
+    const closed = (await db().doc(`documents/${closure.docId}`).get()).data();
+    assert.match(closed.nocRef, /^SMP\/NOC\/\d{4}\/\d{4}$/, 'numbered once, kept on the record');
+    const agreementDoc = (await docsOf(loanId)).find((x) => x.type === 'sanction_letter');
+    for (const s of [closed.nocRef, loanId, (await db().doc(`loans/${loanId}`).get()).data().uid, agreementDoc.serial, 'Priya Sharma', 'LOAN CLOSURE DATE:', 'To whomsoever it may concern', 'Authorized signatory', 'U70200AP2026PTC128551']) {
+      assert.ok(nocHtml.includes(s), `NOC prints ${s}`);
+    }
+    assert.ok(!nocHtml.includes('system-generated receipt'));
+    await processOnce({ loanId }); // a second pass renders nothing new: the number does not change
+    assert.equal((await db().doc(`documents/${closure.docId}`).get()).data().nocRef, closed.nocRef);
     assert.equal((await db().doc(`documents/${closure.docId}`).get()).data().status, 'active');
     expect(await api('POST', `/api/admin/payments/${last.paymentId}/reverse`, { token: A.token, body: { reason: 'Cheque returned unpaid' } }), 200);
     assert.equal((await db().doc(`loans/${loanId}`).get()).data().status, 'ACTIVE');
     for (const d of [closure, last]) assert.equal((await db().doc(`documents/${d.docId}`).get()).data().status, 'revoked', d.type);
+  });
+
+  await t.test('no borrower signature: the sanction letter is never issued; the disbursement invoice (no signature) still is', async () => {
+    const { loanId } = await activeLoan();
+    const sigs = (await db().collection('loan_documents').where('loanId', '==', loanId).get()).docs.filter((s) => s.data().kind === 'signature');
+    assert.ok(sigs.length);
+    for (const s of sigs) await s.ref.update({ state: 'superseded' });
+    await processOnce({ loanId });
+    const docs = await docsOf(loanId);
+    const letter = docs.find((d) => d.type === 'sanction_letter');
+    assert.notEqual(letter.status, 'active');
+    assert.match(letter.lastError, /customer signature missing/);
+    assert.ok(!letter.storageId, 'nothing was stored');
+    assert.equal(docs.find((d) => d.type === 'disbursement_invoice').status, 'active');
   });
 
   await t.test('render failures retry with backoff, then fail with an alert; staff can retry', async () => {

@@ -6,6 +6,7 @@ const { db } = require('../config/firebase');
 const config = require('../config');
 const { AppError } = require('../errors');
 const { dto } = require('../security/dto');
+const { ID } = require('./common');
 
 const STATUSES = ['UNDER_REVIEW', 'APPROVED', 'ACTIVE', 'CLOSED', 'REJECTED', 'CANCELLED'];
 const loans = () => db().collection('loans');
@@ -40,7 +41,7 @@ async function notifications() {
     unread,
     notifications: snap.docs.map((d) => {
       const n = d.data();
-      return view({ id: d.id, type: n.type, loanId: /^ln_[a-f0-9]{24}$/.test(n.requestId || '') ? n.requestId : null, title: n.title, body: n.body, read: n.read === true, createdAt: n.createdAt });
+      return view({ id: d.id, type: n.type, loanId: ID('ln').test(n.requestId || '') ? n.requestId : null, title: n.title, body: n.body, read: n.read === true, createdAt: n.createdAt });
     }),
   };
 }

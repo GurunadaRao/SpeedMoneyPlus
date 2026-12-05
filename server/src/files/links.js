@@ -56,6 +56,18 @@ router.put('/upload/:ref', express.raw({ type: '*/*', limit: config.policy.maxUp
   }
 });
 
+// A generated document (any doc store) under its readable file name, e.g. Priya_Sharma_e-sign.pdf.
+router.get('/gdoc/:docId', async (req, res, next) => {
+  try {
+    if (!valid('gdoc', req.params.docId, 'GET', req.query)) return res.status(403).end();
+    const file = await require('../documents/document.service').serveFile(req.params.docId);
+    if (!file) return res.status(404).end();
+    return res.set({ 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename="${file.name}"` }).type('application/pdf').send(file.buf);
+  } catch (e) {
+    return next(e);
+  }
+});
+
 router.get('/:kind/:ref', (req, res) => {
   const { kind, ref } = req.params;
   if (!Object.hasOwn(memoryReaders, kind) || !valid(kind, ref, 'GET', req.query)) return res.status(403).end();

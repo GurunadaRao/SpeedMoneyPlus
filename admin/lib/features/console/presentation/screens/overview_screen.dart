@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/format/money.dart';
 import '../../../../core/router/app_routes.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_text_theme.dart';
 import '../../../../core/ui/index.dart';
 import '../../domain/console_models.dart';
 import '../console_providers.dart';
@@ -203,7 +202,7 @@ class _EfficiencyCard extends StatelessWidget {
     return _Card(
       title: 'Collection Efficiency',
       icon: LucideIcons.chartLine,
-      trailing: Text('${pct.toStringAsFixed(1)}%', style: AppFont.style(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.primary)),
+      trailing: Text('${pct.toStringAsFixed(1)}%', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.primary)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(8),
@@ -229,9 +228,9 @@ class _Figure extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: AppFont.style(fontSize: 11, color: AppColors.textSecondary)),
+        Text(label, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
         const SizedBox(height: 2),
-        Text(value, style: AppFont.style(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.primaryDark)),
+        Text(value, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
       ]);
 }
 
@@ -274,11 +273,11 @@ class _WorkQueues extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(r.$1, style: AppFont.style(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.primaryDark)),
-                      Text(r.$2, style: AppFont.style(fontSize: 11.5, color: AppColors.textSecondary)),
+                      Text(r.$1, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                      Text(r.$2, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
                     ]),
                   ),
-                  Text('${r.$3}', style: AppFont.style(fontSize: 18, fontWeight: FontWeight.w800, color: r.$3 > 0 ? r.$5 : AppColors.textMuted)),
+                  Text('${r.$3}', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, color: r.$3 > 0 ? r.$5 : Theme.of(context).colorScheme.onSurfaceVariant)),
                   const SizedBox(width: 6),
                   const Icon(LucideIcons.chevronRight, size: 14, color: AppColors.textSecondary),
                 ]),
@@ -306,7 +305,7 @@ class _RepaymentStream extends StatelessWidget {
       child: payments.isEmpty
           ? Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Center(child: Text('No repayment transactions recorded yet', style: AppFont.style(fontSize: 13, color: AppColors.textMuted))),
+              child: Center(child: Text('No repayment transactions recorded yet', style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant))),
             )
           : Column(children: [
               for (final (i, p) in payments.indexed) ...[
@@ -318,14 +317,14 @@ class _RepaymentStream extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(p.receiptNo ?? 'Payment', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppFont.style(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.primaryDark)),
+                        Text(p.receiptNo ?? 'Payment', maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
                         Text(
                           '${_channels[p.channel] ?? p.channel} · ${p.at == null ? '' : DateFormat('d MMM, h:mm a').format(p.at!)}',
-                          style: AppFont.style(fontSize: 11.5, color: AppColors.textSecondary),
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                         ),
                       ]),
                     ),
-                    Text('+${formatPaise(p.amountPaise)}', style: AppFont.style(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.primary)),
+                    Text('+${formatPaise(p.amountPaise)}', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.primary)),
                   ]),
                 ),
               ],
@@ -352,7 +351,7 @@ class _QuickOperations extends StatelessWidget {
         for (final (label, icon, route) in ops)
           ActionChip(
             avatar: Icon(icon, size: 15, color: AppColors.primary),
-            label: Text(label, style: AppFont.style(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.primaryDark)),
+            label: Text(label, style: Theme.of(context).textTheme.labelMedium),
             onPressed: () => context.go(route),
           ),
       ]),

@@ -10,6 +10,15 @@ import '../../../loans/presentation/loan_providers.dart';
 import '../../../profile/data/profile_repository.dart';
 
 /// Summary of a loan product displayed on the customer home dashboard.
+/// Character art for product cards/slides, picked by position.
+// ponytail: products carry no image yet; switch to a product imageUrl once admin uploads exist.
+const productArtAssets = [
+  'assets/images/illustrations/product_art_1.png',
+  'assets/images/illustrations/product_art_2.png',
+  'assets/images/illustrations/product_art_3.png',
+  'assets/images/illustrations/product_art_4.png',
+];
+
 class LoanProductSummary {
   const LoanProductSummary({
     required this.id,

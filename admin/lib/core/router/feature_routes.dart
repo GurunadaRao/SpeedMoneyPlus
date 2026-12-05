@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/accounting/presentation/screens/accounting_screen.dart';
 import '../../features/agent_performance/presentation/screens/agent_performance_screen.dart';
+import '../../features/analytics/presentation/analytics_screen.dart';
 import '../../features/agents/agents_screens.dart';
 import '../../features/audit/presentation/screens/audit_screen.dart';
 import '../../features/banners/domain/banner_models.dart';
@@ -46,6 +47,7 @@ final List<RouteBase> featureRoutes = [
   GoRoute(path: AppRoutes.security, builder: (context, state) => const TwoFactorScreen()),
   GoRoute(path: AppRoutes.staffSecurity, builder: (context, state) => const StaffSecurityScreen()),
   GoRoute(path: AppRoutes.agentPerformance, builder: (context, state) => const AgentPerformanceScreen()),
+  GoRoute(path: AppRoutes.analytics, builder: (context, state) => const AnalyticsScreen()),
   // After /agents/performance so "performance" is never read as an agent id; /create before /:id for the same reason.
   GoRoute(path: AppRoutes.agents, builder: (context, state) => const AgentsScreen()),
   GoRoute(path: AppRoutes.agentCreate, builder: (context, state) => const CreateAgentScreen()),

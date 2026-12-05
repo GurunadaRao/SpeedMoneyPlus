@@ -248,6 +248,7 @@ class Loan {
     this.bank,
     this.disbursedAt,
     this.disbursedPaise,
+    this.payoutProofMime,
     this.summary,
     this.rejectionReason,
     this.createdAt,
@@ -280,6 +281,7 @@ class Loan {
       bank: bank.isEmpty ? null : BankInfo(holderName: bank['holderName'] as String? ?? '', ifsc: bank['ifsc'] as String? ?? '', accountMasked: bank['accountMasked'] as String? ?? ''),
       disbursedAt: _date(disb['disbursedAt']),
       disbursedPaise: (disb['amountPaise'] as num?)?.toInt(),
+      payoutProofMime: _map(disb['proof'])['mime'] as String?,
       summary: RepaymentSummary.fromJson(j['summary']),
       rejectionReason: j['rejectionReason'] as String?,
       createdAt: _date(j['createdAt']),
@@ -306,14 +308,18 @@ class Loan {
   final BankInfo? bank;
   final DateTime? disbursedAt;
   final int? disbursedPaise;
+
+  /// Set when the office attached proof of the payout (a transfer screenshot or bank advice): its file type.
+  final String? payoutProofMime;
   final RepaymentSummary? summary;
   final String? rejectionReason;
   final DateTime? createdAt;
   final DateTime? closedAt;
 
-  /// Short reference for display: `ln_3f9a…` → `3F9A2C1B`.
+  /// Reference for display: the loan number itself (`SMLK7Q2M9X4P`); older `ln_3f9a…` ids → `3F9A2C1B`.
   String get reference {
-    final id = loanId.replaceFirst('ln_', '');
+    if (!loanId.startsWith('ln_')) return loanId;
+    final id = loanId.substring(3);
     return (id.length > 8 ? id.substring(0, 8) : id).toUpperCase();
   }
 }
@@ -404,6 +410,7 @@ class KeyFacts {
     this.signedAt,
     this.emiDays = const [],
     this.emiStart,
+    this.sanction = const [],
   });
 
   factory KeyFacts.fromJson(Map<String, dynamic> root) {
@@ -431,8 +438,12 @@ class KeyFacts {
       nominee: nominee.isEmpty ? null : Nominee(name: nominee['name'] as String? ?? '', phone: nominee['phone'] as String? ?? '', relationship: nominee['relationship'] as String? ?? ''),
       referralPhone: _map(k['referral'])['phone'] as String?,
       bank: bank.isEmpty ? null : BankInfo(holderName: bank['holderName'] as String? ?? '', ifsc: bank['ifsc'] as String? ?? '', accountMasked: bank['accountMasked'] as String? ?? ''),
+      sanction: _maps(root['sanction']).map(SanctionBlock.fromJson).toList(),
     );
   }
+
+  /// The Key Facts Statement + Sanction Letter exactly as the server prints it in the signed PDF.
+  final List<SanctionBlock> sanction;
 
   final String kfsHash;
   final bool signed;
@@ -456,6 +467,78 @@ class KeyFacts {
 
   /// The new agreements need the choice before signing; older signed ones never had it.
   bool get needsEmiStart => !signed && emiDays.isNotEmpty && emiStart == null;
+
+  /// "This month" is only a real choice while an EMI day is still ahead this month (strictly after today, as the
+  /// server rule): once they've all passed, the first EMI falls in next month either way.
+  bool canStartThisMonth(DateTime today) => emiDays.any((d) => d > today.day);
+}
+
+/// One piece of the sanction letter (server `documents/sanction.js`): a title, a paragraph, a grid table, the
+/// acceptance line, the company stamp or a page break. Unknown kinds from a newer server parse as [SanctionKind.other].
+enum SanctionKind { title, subtitle, p, table, accept, stamp, pageBreak, other }
+
+class SanctionCell {
+  const SanctionCell(this.text, {this.span = 1, this.bold = false});
+  final String text;
+  final int span;
+  final bool bold;
+}
+
+class SanctionBlock {
+  const SanctionBlock(
+    this.kind, {
+    this.text = '',
+    this.bold = false,
+    this.italic = false,
+    this.right = false,
+    this.cols = 1,
+    this.rows = const [],
+    this.evidence,
+    this.companyLines = const [],
+    this.borrowerLines = const [],
+  });
+
+  static List<SanctionCell> _lines(Object? v) => [for (final l in _maps(v)) SanctionCell(l['x'] as String? ?? '', bold: l['b'] == true)];
+
+  factory SanctionBlock.fromJson(Map<String, dynamic> j) {
+    const kinds = {'title': SanctionKind.title, 'subtitle': SanctionKind.subtitle, 'p': SanctionKind.p, 'table': SanctionKind.table, 'accept': SanctionKind.accept, 'stamp': SanctionKind.stamp, 'break': SanctionKind.pageBreak};
+    return SanctionBlock(
+      kinds[j['t']] ?? SanctionKind.other,
+      text: j['x'] as String? ?? '',
+      bold: j['b'] == true,
+      italic: j['i'] == true,
+      right: j['right'] == true,
+      cols: _int(j['cols']).clamp(1, 12),
+      rows: [
+        for (final r in j['rows'] as List? ?? const [])
+          [for (final c in _maps(r)) SanctionCell(c['x'] as String? ?? '', span: _int(c['span']).clamp(1, 12), bold: c['b'] == true)],
+      ],
+      evidence: j['evidence'] as String?,
+      companyLines: _lines(j['left']),
+      borrowerLines: _lines(j['right']),
+    );
+  }
+
+  /// Signatures row only: the company signatory's lines (left) and the borrower's (right).
+  final List<SanctionCell> companyLines;
+  final List<SanctionCell> borrowerLines;
+
+  final SanctionKind kind;
+  final String text;
+  final bool bold;
+  final bool italic;
+  final bool right;
+  final int cols;
+  final List<List<SanctionCell>> rows;
+
+  /// Acceptance line only: the OTP signing time once signed.
+  final String? evidence;
+}
+
+/// [5] → "the 5th of every month"; [5, 20] → "the 5th and 20th of every month".
+String emiDaysText(List<int> days) {
+  final s = [...days]..sort();
+  return s.length == 1 ? 'the ${ordinalDay(s[0])} of every month' : 'the ${ordinalDay(s[0])} and ${ordinalDay(s[1])} of every month';
 }
 
 /// "Start my EMIs this month / next month" — chosen before signing.

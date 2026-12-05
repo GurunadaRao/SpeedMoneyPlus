@@ -109,7 +109,7 @@ test('adjustments: late fees, foreclosure, waivers, refunds', { skip: !EMU && 'r
     const insts = await instal(loanId);
     assert.ok(insts.slice(1).every((i) => i.foreclosureRebatePaise === 25_000 && i.status === 'paid'));
     const docs = (await db().collection('documents').where('loanId', '==', loanId).get()).docs.map((x) => x.data().type);
-    assert.ok(docs.includes('closure_certificate'), 'closure certificate queued');
+    assert.ok(docs.includes('noc'), 'NOC queued');
     expect(await quote(), 409, 'LOAN_NOT_ACTIVE');
 
     // stale: the loan changes between the quote and the payment → the payment is held for a refund, the loan untouched
@@ -170,7 +170,7 @@ test('adjustments: late fees, foreclosure, waivers, refunds', { skip: !EMU && 'r
     expect(await decide(r2.adjId, { approve: false, note: 'rejected, not justified' }), 200);
     assert.equal((await detail(loanId)).loan.summary.outstandingPaise, 1_300_000 - 100_000, 'a rejected request changes nothing');
 
-    // waive everything that is left: the loan closes, the customer is free to borrow again, a closure certificate is queued
+    // waive everything that is left: the loan closes, the customer is free to borrow again, a NOC is queued
     const rest = (await detail(loanId)).loan.summary.outstandingPaise;
     const r3 = expect(await request({ kind: 'waiver', amountPaise: rest, reason: 'settlement agreed in full' }), 201);
     const done = expect(await decide(r3.adjId, { approve: true, note: 'settlement approved' }), 200);
@@ -178,7 +178,7 @@ test('adjustments: late fees, foreclosure, waivers, refunds', { skip: !EMU && 'r
     d = await detail(loanId);
     assert.deepEqual([d.loan.status, d.loan.summary.outstandingPaise], ['CLOSED', 0]);
     assert.equal((await db().doc(`lending_profiles/${c.uid}`).get()).data().activeLoanId, null);
-    assert.ok((await db().collection('documents').where('loanId', '==', loanId).get()).docs.some((x) => x.data().type === 'closure_certificate'));
+    assert.ok((await db().collection('documents').where('loanId', '==', loanId).get()).docs.some((x) => x.data().type === 'noc'));
     assert.equal((await db().doc(`loans/${loanId}`).get()).data().closedAs, 'waived');
     L.assertNoLeak((await db().collection('audit_events').get()).docs.map((x) => x.data()));
   });
@@ -195,7 +195,7 @@ test('adjustments: late fees, foreclosure, waivers, refunds', { skip: !EMU && 'r
     assert.ok((await instal(loanId)).slice(1).every((i) => i.status === 'written_off'));
     expect(await api('POST', `/api/admin/payments/${payment.paymentId}/reverse`, { token: A.token, body: { reason: 'trying to reopen it' } }), 409, 'LOAN_WRITTEN_OFF');
     assert.equal((await db().doc(`lending_profiles/${c.uid}`).get()).data().activeLoanId, loanId, 'no new loans until staff reset the customer');
-    assert.equal((await db().collection('documents').where('loanId', '==', loanId).where('type', '==', 'closure_certificate').get()).size, 0, 'no closure certificate for a write-off');
+    assert.equal((await db().collection('documents').where('loanId', '==', loanId).where('type', '==', 'noc').get()).size, 0, 'no closure certificate for a write-off');
   });
 
   await t.test('refunds: parked payments go back to the customer once; ledger payments are protected', async () => {

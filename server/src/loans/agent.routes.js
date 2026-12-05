@@ -15,9 +15,12 @@ router.use(verifyAgentAuth, agentLimiter, requirePermission('agent.collect'));
 router.get('/portfolio', async (req, res) => res.json(await agent.portfolio(req.user.uid)));
 router.post('/payments/cash', async (req, res) => res.status(201).json(await agent.recordCash(req.user.uid, req.body, parseKey(req, { required: true }))));
 router.get('/loans/:id', async (req, res) => res.json(await agent.loanDetail(req.user.uid, param(req, 'id', 'ln'))));
-// Cash, online (Razorpay checkout on the agent's phone, or a UPI QR the customer scans) or both; optional carry-forward of the rest.
+// Cash, online (a UPI QR on the agent's phone that the customer scans; 'checkout' kept for older app builds) or both;
+// optional carry-forward of the rest.
 router.post('/collections', async (req, res) => res.status(201).json(await agent.collect(req.user.uid, req.body, parseKey(req, { required: true }))));
 router.get('/collections/:collectionId', async (req, res) => res.json(await agent.getCollection(req.user.uid, agent.collectionIdParam(req.params.collectionId))));
+// Withdraw the online part of a collection the customer will not pay (closes its QR); the cash part stays recorded.
+router.post('/collections/:collectionId/cancel', async (req, res) => res.json(await agent.cancelCollection(req.user.uid, agent.collectionIdParam(req.params.collectionId))));
 router.post('/handovers', async (req, res) => res.status(201).json(await agent.submitHandover(req.user.uid, req.body)));
 router.get('/handovers', async (req, res) => res.json(await agent.listHandovers({ agentId: req.user.uid })));
 // field operations: visits, promises, follow-ups, contact history, performance, conduct

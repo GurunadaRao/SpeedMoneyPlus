@@ -1,4 +1,4 @@
-// Phase 3 M1: suspend / reactivate / erase a customer, soft-delete a finished loan. Run via: npm run test:emu
+// Phase 3 M1: suspend / reactivate / archive a customer, soft-delete a finished loan. Run via: npm run test:emu
 const test = require('node:test');
 const assert = require('node:assert');
 const { EMU, setup, uniq, idem } = require('../helpers/emu');
@@ -14,19 +14,19 @@ test('admin account & record control', { skip: !EMU && 'run via npm run test:emu
   const product = await L.newProduct(h, adm);
 
   const access = (uid, body, who = adm) => api('POST', `/api/admin/users/${uid}/access`, { token: who.token, body });
-  const erase = (uid, body, who = adm) => api('POST', `/api/admin/users/${uid}/erase`, { token: who.token, body });
+  const archive = (uid, body, who = adm) => api('POST', `/api/admin/users/${uid}/archive`, { token: who.token, body });
   const del = (loanId, body, who = adm) => api('DELETE', `/api/admin/loans/${loanId}`, { token: who.token, body });
   const auditsOf = async (type) => (await db().collection('audit_events').where('type', '==', type).get()).docs.map((d) => d.data());
   const SUSPEND = { action: 'suspend', reason: 'Suspicious repeated applications' };
   const REACTIVATE = { action: 'reactivate', reason: 'Checked with the customer' };
-  const ERASE = { reason: 'Customer asked for erasure', confirm: 'DELETE' };
+  const ARCHIVE = { reason: 'Customer asked to close the account', confirm: 'ARCHIVE' };
   const DELETE = { reason: 'Created in error during testing', confirm: 'DELETE' };
 
   await t.test('permissions: only admins with users.manage / loans.delete; validated input', async () => {
     const c = await customer(uniq('mp'));
     for (const who of [uw, sup]) {
       expect(await access(c.uid, SUSPEND, who), 403, 'FORBIDDEN');
-      expect(await erase(c.uid, ERASE, who), 403, 'FORBIDDEN');
+      expect(await archive(c.uid, ARCHIVE, who), 403, 'FORBIDDEN');
       expect(await del(`ln_${'0'.repeat(24)}`, DELETE, who), 403, 'FORBIDDEN');
     }
     expect(await api('POST', `/api/admin/users/${c.uid}/access`, { token: c.token, body: SUSPEND }), 403, 'FORBIDDEN');
@@ -34,8 +34,8 @@ test('admin account & record control', { skip: !EMU && 'run via npm run test:emu
     for (const body of [{ action: 'suspend' }, { action: 'ban', reason: 'abusive customer' }, { ...SUSPEND, extra: 1 }, { action: 'suspend', reason: 'no' }]) {
       expect(await access(c.uid, body), 400, 'VALIDATION_ERROR');
     }
-    for (const body of [{ reason: 'Customer asked for erasure' }, { ...ERASE, confirm: 'delete' }, { ...ERASE, confirm: 'YES' }]) {
-      expect(await erase(c.uid, body), 400, 'VALIDATION_ERROR'); // the typed confirmation is enforced by the server too
+    for (const body of [{ reason: 'Customer asked to close the account' }, { ...ARCHIVE, confirm: 'archive' }, { ...ARCHIVE, confirm: 'DELETE' }]) {
+      expect(await archive(c.uid, body), 400, 'VALIDATION_ERROR'); // the confirmation word is enforced by the server too
     }
     expect(await access('no-such-user-123', SUSPEND), 404, 'NOT_FOUND');
     expect(await access(adm.adminId, SUSPEND), 404, 'NOT_FOUND'); // staff are not customers
@@ -59,7 +59,7 @@ test('admin account & record control', { skip: !EMU && 'run via npm run test:emu
     expect(await api('POST', '/api/loans/quote', { token: c.token, body: { productId: product.productId, principalPaise: 1_000_000, tenureMonths: 6, frequency: 'monthly' } }), 200);
     expect(await api('POST', `/api/loans/${loanId}/payments/order`, { token: c.token, body: {} }), 201); // can still repay
     expect(await api('POST', '/api/loans', { token: c.token, headers: idem(), body: L.applyBody(product.productId) }), 403, 'ACCOUNT_SUSPENDED');
-    expect(await api('POST', '/api/referrals/start', { token: c.token, body: { phone: '9811112222' } }), 403, 'ACCOUNT_SUSPENDED');
+    expect(await api('POST', '/api/referrals/start', { token: c.token, body: { name: 'Ravi Kumar', phone: '9811112222' } }), 403, 'ACCOUNT_SUSPENDED');
     expect(await api('PATCH', '/api/profile', { token: c.token, body: { firstName: 'Zed' } }), 403, 'ACCOUNT_SUSPENDED');
     expect(await api('POST', '/api/profile/edit-requests', { token: c.token, body: {} }), 403, 'ACCOUNT_SUSPENDED');
 
@@ -71,32 +71,82 @@ test('admin account & record control', { skip: !EMU && 'run via npm run test:emu
     expect(await api('POST', '/api/loans', { token: c.token, headers: idem(), body: L.applyBody(product.productId) }), 409, 'ACTIVE_LOAN_EXISTS'); // writes reach the loan rules again
   });
 
-  await t.test('erase: refused while a loan is open; then removes the person, keeps the financial record', async () => {
+  await t.test('archive: refused while a loan is open; then removes sign-in only, keeps every record, frees phone + email', async () => {
     const phone = `+9198${String(Date.now()).slice(-8)}`;
-    const c = await customer(uniq('me'), { phone, email: `${uniq('e')}@mail.test`, address: { line1: '12 MG Road', city: 'Pune' } });
+    const email = `${uniq('e')}@mail.test`;
+    const c = await customer(uniq('me'), { phone, email, address: { line1: '12 MG Road', city: 'Pune' } });
     await db().doc(`phone_index/${phone}`).set({ uid: c.uid });
+    await db().doc(`email_index/${email}`).set({ uid: c.uid });
     await db().doc(`device_bindings/${c.uid}/devices/dev1`).set({ deviceId: 'dev1' });
+    await db().doc(`profile_edit_requests/per_${c.uid}`).set({ requestId: `per_${c.uid}`, uid: c.uid, status: 'pending' });
     const loan = await L.applied(h, c, product.productId);
-    expect(await erase(c.uid, ERASE), 409, 'OPEN_LOAN_EXISTS');
+    expect(await archive(c.uid, ARCHIVE), 409, 'OPEN_LOAN_EXISTS');
     assert.ok((await auth().getUser(c.uid)).uid, 'nothing was done: sign-in still exists');
 
     expect(await api('POST', `/api/loans/${loan.loanId}/cancel`, { token: c.token }), 200);
-    expect(await erase(c.uid, ERASE), 200);
+    const before = (await db().doc(`users/${c.uid}`).get()).data();
+    assert.equal(expect(await archive(c.uid, ARCHIVE), 200).accountStatus, 'archived');
     const u = (await db().doc(`users/${c.uid}`).get()).data();
-    for (const f of ['phone', 'email', 'firstName', 'lastName', 'dob', 'address']) assert.equal(u[f], null, `${f} cleared`);
-    assert.deepEqual([u.accountStatus, u.erasedBy], ['erased', adm.adminId]);
-    assert.equal((await db().doc(`phone_index/${phone}`).get()).exists, false, 'the phone number can register again');
-    assert.equal((await db().collection(`device_bindings/${c.uid}/devices`).get()).size, 0);
+    for (const f of ['phone', 'email', 'firstName', 'lastName', 'dob', 'address']) assert.deepEqual(u[f], before[f], `${f} kept`);
+    assert.deepEqual([u.accountStatus, u.archivedBy, u.statusBeforeArchive, u.archiveReason], ['archived', adm.adminId, before.accountStatus, ARCHIVE.reason]);
+    assert.equal((await db().doc(`phone_index/${phone}`).get()).exists, false, 'the phone number can register again (as a new customer)');
+    assert.equal((await db().doc(`email_index/${email}`).get()).exists, false, 'so can the email');
+    assert.equal((await db().collection(`device_bindings/${c.uid}/devices`).get()).size, 1, 'device record kept');
+    assert.equal((await db().doc(`profile_edit_requests/per_${c.uid}`).get()).data().status, 'cancelled', 'pending edit request leaves the queue, record kept');
     await assert.rejects(auth().getUser(c.uid), (e) => e.code === 'auth/user-not-found', 'sign-in deleted');
     expect(await api('GET', '/api/loans', { token: c.token }), 401); // the old token is dead
     const kept = (await db().doc(`loans/${loan.loanId}`).get()).data();
-    assert.deepEqual([kept.uid, kept.status], [c.uid, 'CANCELLED'], 'the loan record is kept permanently');
-    const a = (await auditsOf('user_erased')).find((x) => x.meta.customerUid === c.uid);
+    assert.deepEqual([kept.uid, kept.status], [c.uid, 'CANCELLED'], 'the loan record is kept');
+    const a = (await auditsOf('user_archived')).find((x) => x.meta.customerUid === c.uid);
     assert.equal(a.uid, adm.adminId);
 
-    expect(await erase(c.uid, ERASE), 200); // idempotent
+    // staff find it under the Archived filter, with its details; the other lists leave it out
+    const ids = async (q) => expect(await api('GET', `/api/admin/customers?limit=50${q}`, { token: sup.token }), 200).customers.map((x) => x.uid);
+    assert.ok((await ids('&status=archived')).includes(c.uid), 'listed under Archived');
+    assert.ok(!(await ids('')).includes(c.uid), 'not in All');
+    const dossier = expect(await api('GET', `/api/admin/customers/${c.uid}`, { token: sup.token }), 200);
+    assert.deepEqual([dossier.customer.name, dossier.customer.accountStatus, dossier.loans.length], [`${before.firstName} ${before.lastName}`.trim(), 'archived', 1]);
+
+    expect(await archive(c.uid, ARCHIVE), 200); // idempotent
+    expect(await access(c.uid, SUSPEND), 409, 'ACCOUNT_ARCHIVED');
+    assert.equal((await auditsOf('user_archived')).filter((x) => x.meta.customerUid === c.uid).length, 1, 'archived once');
+  });
+
+  await t.test('force archive: an application not paid out is cancelled; a paid-out loan is kept with its dues', async () => {
+    const lp = async (uid) => (await db().doc(`lending_profiles/${uid}`).get()).data();
+    // before payout: the application is cancelled, the loan lock released, the person archived
+    const c1 = await customer(uniq('fa'));
+    const applied = await L.applied(h, c1, product.productId);
+    expect(await archive(c1.uid, ARCHIVE), 409, 'OPEN_LOAN_EXISTS');
+    expect(await archive(c1.uid, { ...ARCHIVE, force: true }), 200);
+    const l1 = (await db().doc(`loans/${applied.loanId}`).get()).data();
+    assert.deepEqual([l1.status, l1.cancelledBy], ['CANCELLED', adm.adminId]);
+    assert.equal((await lp(c1.uid)).activeLoanId, null, 'loan lock released');
+    assert.equal((await db().doc(`users/${c1.uid}`).get()).data().accountStatus, 'archived');
+    await assert.rejects(auth().getUser(c1.uid), 'sign-in deleted');
+    const a1 = (await auditsOf('user_archived')).find((x) => x.meta.customerUid === c1.uid);
+    assert.deepEqual([a1.meta.force, a1.meta.loanId, a1.meta.loanAction], [true, applied.loanId, 'cancelled']);
+
+    // paid out: the loan stays ACTIVE with its dues and records, the person is archived
+    const c2 = await customer(uniq('fb'));
+    const loanId = await L.activeLoan(h, { starter: adm, confirmer: adm2, verifier: uw }, c2, product.productId);
+    const before = (await db().doc(`loans/${loanId}`).get()).data();
+    expect(await archive(c2.uid, { ...ARCHIVE, force: true }), 200);
+    const l2 = (await db().doc(`loans/${loanId}`).get()).data();
+    assert.deepEqual([l2.status, l2.summary.outstandingPaise], ['ACTIVE', before.summary.outstandingPaise]);
+    assert.equal((await db().doc(`users/${c2.uid}`).get()).data().accountStatus, 'archived');
+    const a2 = (await auditsOf('user_archived')).find((x) => x.meta.customerUid === c2.uid);
+    assert.equal(a2.meta.loanAction, 'kept');
+    expect(await archive(c2.uid, { ...ARCHIVE, force: 'yes' }), 400, 'VALIDATION_ERROR');
+  });
+
+  await t.test('legacy erased accounts: archive is a no-op and they are listed under Archived', async () => {
+    const c = await customer(uniq('lg'));
+    await db().doc(`users/${c.uid}`).update({ accountStatus: 'erased', firstName: null, lastName: null });
+    assert.equal(expect(await archive(c.uid, ARCHIVE), 200).accountStatus, 'erased');
     expect(await access(c.uid, SUSPEND), 409, 'ACCOUNT_ERASED');
-    assert.equal((await auditsOf('user_erased')).filter((x) => x.meta.customerUid === c.uid).length, 1, 'erased once');
+    const list = expect(await api('GET', '/api/admin/customers?limit=50&status=archived', { token: adm.token }), 200).customers;
+    assert.ok(list.some((x) => x.uid === c.uid));
   });
 
   await t.test('delete loan: only when finished; hidden from the customer, kept and badged for staff', async () => {

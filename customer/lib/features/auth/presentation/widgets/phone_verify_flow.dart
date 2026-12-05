@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/network/api_client.dart';
+import '../../../../core/platform/identity_hints.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/widgets/auth_shell.dart';
 import '../../../../core/widgets/otp_entry.dart';
@@ -24,12 +25,16 @@ class PhoneVerifyFlow extends ConsumerStatefulWidget {
     required this.title,
     required this.subtitle,
     required this.onVerified,
+    this.entryFooter,
   });
 
   final OtpPurpose purpose;
   final String title;
   final String subtitle;
   final Future<void> Function(String phoneProof, String mobile) onVerified;
+
+  /// Shown under Send OTP on the number-entry step only (not on the code step).
+  final Widget? entryFooter;
 
   @override
   ConsumerState<PhoneVerifyFlow> createState() => _PhoneVerifyFlowState();
@@ -42,6 +47,7 @@ class _PhoneVerifyFlowState extends ConsumerState<PhoneVerifyFlow> {
   String? _error;
   bool _busy = false;
   bool _verified = false; // once accepted, ignore taps on the screen while it animates out
+  bool _manual = false; // the Google phone sheet was dismissed or skipped: the field takes typing
 
   @override
   void initState() {
@@ -59,6 +65,17 @@ class _PhoneVerifyFlowState extends ConsumerState<PhoneVerifyFlow> {
   }
 
   AuthRepository get _repo => ref.read(authRepositoryProvider);
+
+  /// Tapping the empty field shows the Google phone-number sheet; dismissing it switches to typing.
+  Future<void> _pickPhone() async {
+    await fillFromDevice(_mobile, ref.read(identityHintsProvider).phone, onFilled: _focus.unfocus);
+    if (mounted && _mobile.text.isEmpty) setState(() => _manual = true);
+  }
+
+  void _typeManually() {
+    setState(() => _manual = true);
+    _focus.requestFocus();
+  }
 
   Future<void> _send() async {
     final mobile = _mobile.text.trim();
@@ -152,10 +169,17 @@ class _PhoneVerifyFlowState extends ConsumerState<PhoneVerifyFlow> {
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             textInputAction: TextInputAction.done,
             autofillHints: const [AutofillHints.telephoneNumberNational],
+            onTap: _manual ? null : _pickPhone,
             onSubmitted: (_) => _send(),
           ),
+          if (!_manual)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(onPressed: _busy ? null : _typeManually, child: const Text('Enter number manually')),
+            ),
           const SizedBox(height: 24),
           PrimaryPillButton(label: 'Send OTP', loading: _busy, onPressed: _send),
+          if (widget.entryFooter != null) ...[const SizedBox(height: 16), widget.entryFooter!],
         ],
       ),
     );

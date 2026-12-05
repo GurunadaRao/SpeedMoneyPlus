@@ -13,6 +13,7 @@ class MemoryDocStore {
     return `memory://${storageId}?expires=${Math.floor(Date.now() / 1000) + ttlSec}`;
   }
   get(storageId) { return this.files.get(storageId); } // tests
+  async read(storageId) { return this.files.get(storageId) ?? null; }
 }
 
 // Cloudinary "raw" + "private" delivery: the file is only reachable through a signed, expiring download URL.
@@ -33,6 +34,13 @@ class CloudinaryDocStore {
   }
   async signedUrl(storageId, ttlSec) {
     return this.sdk.utils.private_download_url(storageId, '', { resource_type: 'raw', type: 'private', attachment: true, expires_at: Math.floor(Date.now() / 1000) + ttlSec });
+  }
+  // The bytes, for serving through this server under a readable file name (Cloudinary can't rename a private download).
+  async read(storageId) {
+    const r = await fetch(await this.signedUrl(storageId, 60), { signal: AbortSignal.timeout(20_000) });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`document store read failed: ${r.status}`);
+    return Buffer.from(await r.arrayBuffer());
   }
 }
 

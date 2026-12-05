@@ -5,8 +5,6 @@ import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_text_theme.dart';
 import '../../../core/ui/index.dart';
 import '../../../core/widgets/async_view.dart';
 import '../data/banners_repository.dart';
@@ -132,7 +130,7 @@ class _BannerEditorScreenState extends ConsumerState<BannerEditorScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(_isEditing ? 'Edit banner details' : 'Banner details',
-                        style: AppFont.style(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
                   ),
                 ]),
                 const SizedBox(height: 20),
@@ -147,7 +145,7 @@ class _BannerEditorScreenState extends ConsumerState<BannerEditorScreen> {
                     onPressed: _saving ? null : _pickImage,
                   ),
                   Text('JPG, PNG or WebP · up to 700 KB · wide 16:9 works best',
-                      style: AppFont.style(fontSize: 11.5, color: AppColors.textMuted)),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
                 ]),
                 _error('image'),
                 const SizedBox(height: 14),
@@ -195,7 +193,7 @@ class _BannerEditorScreenState extends ConsumerState<BannerEditorScreen> {
                   contentPadding: EdgeInsets.zero,
                   value: _active,
                                     title: Text(_active ? 'Active on Customer Home' : 'Hidden (Inactive)',
-                      style: AppFont.style(fontSize: 13, fontWeight: FontWeight.w600)),
+                      style: Theme.of(context).textTheme.titleSmall),
                   onChanged: _saving ? null : (v) => setState(() => _active = v),
                 ),
                 const SizedBox(height: 20),
